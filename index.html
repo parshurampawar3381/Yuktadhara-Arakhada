@@ -162,9 +162,6 @@ async function showRegister(){
   ${field('name','पूर्ण नाव','required')}
   <div><label for="role">पदनाम</label><select id="role" required><option value="">निवडा</option><option>ग्रामपंचायत अधिकारी</option><option>ग्रामरोजगार सहाय्यक</option><option>तांत्रीक अधिकारी</option><option>सरपंच</option><option>डेटा एन्ट्री ऑपरेटर</option></select></div>
   ${field('mobile','मोबाईल नंबर','required inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10"')}
-  ${field('orderNo','नियुक्ती / प्राधिकार पत्र क्रमांक','required')}
-  ${field('trainingDate','प्रशिक्षण घेतल्याचा दिनांक','type="date" required')}
-  ${field('file','प्राधिकार पत्र / ओळखपत्र (PDF/JPG/PNG, कमाल ३ MB)','type="file" accept=".pdf,.jpg,.jpeg,.png" required')}
   ${field('userId','नवीन User ID (इंग्रजी अक्षरे/अंक)','required minlength="4" maxlength="30" autocomplete="username"')}
   ${field('password','पासवर्ड (किमान ८ अक्षरे)','type="password" required minlength="8" autocomplete="new-password"')}
   ${field('password2','पासवर्ड पुन्हा','type="password" required autocomplete="new-password"')}
@@ -179,11 +176,8 @@ async function showRegister(){
   $('#f').onsubmit=e=>{e.preventDefault(); busy(e.submitter,async()=>{
     if(!gp.value) throw new Error('ग्राम पंचायत निवडा.');
     if($('#password').value!==$('#password2').value) throw new Error('दोन्ही पासवर्ड जुळत नाहीत.');
-    const f=$('#file').files[0];
-    if(f.size>3*1024*1024) throw new Error('फाईल ३ MB पेक्षा लहान हवी.');
-    const data=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(f);});
-    const user={gpId:gp.value,declare:$('#declare').checked,file:{type:f.type,data}};
-    ['name','role','mobile','orderNo','trainingDate','userId','password','email'].forEach(k=>user[k]=$('#'+k).value);
+    const user={gpId:gp.value,declare:$('#declare').checked};
+    ['name','role','mobile','userId','password','email'].forEach(k=>user[k]=$('#'+k).value);
     const r=await api('register',{user,otp:$('#otp').value}); toast(r.message); showLogin();
   });};
 }
