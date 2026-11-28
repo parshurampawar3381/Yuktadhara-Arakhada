@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="mr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>युक्तधारा VGPP आराखडा</title>
+<link href="https://fonts.googleapis.com/css2?family=Tiro+Devanagari+Marathi&display=swap" rel="stylesheet">
+<style>
+:root{--head:#D99694;--ink:#000;--soft:#f7ecec;--accent:#8c2f2c}
+*{box-sizing:border-box}
+body{margin:0;font-family:Kokila,'Tiro Devanagari Marathi',Calibri,serif;font-size:18px;color:var(--ink);background:#f4f4f4}
+header{background:var(--head);text-align:center;padding:10px;border-bottom:1px solid #000}
+header h1{margin:0;font-size:24px}header div{font-size:18px;font-weight:bold}
+main{max-width:1250px;margin:0 auto;padding:12px}
+.card{background:#fff;border:1px solid #000;padding:14px;margin-bottom:12px}
+.narrow{max-width:520px;margin:16px auto}
+h2{margin:0 0 10px;font-size:22px;text-align:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+label{display:block;font-weight:bold;font-size:17px}
+input,select{width:100%;padding:8px;font:inherit;border:1px solid #000;border-radius:0;background:#fff;color:#000}
+input[readonly]{background:var(--soft)}
+input[type=checkbox]{width:auto;margin-right:6px}
+button{font:inherit;font-weight:bold;padding:8px 14px;border:1px solid #000;background:var(--head);cursor:pointer;color:#000}
+button.plain{background:#fff}button:disabled{opacity:.5;cursor:wait}
+:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.combo{position:relative}
+.combo ul{position:absolute;z-index:30;left:0;right:0;max-height:230px;overflow:auto;margin:0;padding:0;list-style:none;background:#fff;border:1px solid #000}
+.combo li{padding:8px;border-bottom:1px solid #ddd;cursor:pointer}.combo li:hover,.combo li.on{background:var(--soft)}
+.tabs button{background:#fff}.tabs button.on{background:var(--head)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;min-width:1100px;background:#fff;font-family:Calibri,'Tiro Devanagari Marathi',sans-serif;font-size:14px}
+th,td{border:1px solid #000;padding:6px;vertical-align:middle}
+th{background:var(--head);text-align:center;font-family:Kokila,'Tiro Devanagari Marathi',serif;font-size:18px}
+tr.num th{font:bold 13px Calibri,sans-serif;padding:2px}
+td{height:40px}td button{padding:2px 8px;font-size:14px;margin:2px}
+tr.bad td{background:#fff3b0}
+.title{text-align:center;font-weight:bold;font-size:21px;line-height:1.4}
+#msg{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;width:min(92%,560px);z-index:99;background:#222;color:#fff;padding:12px;text-align:center;cursor:pointer}
+#msg.err{background:#8b0000}
+.note{background:#fff3cd;border:1px solid #000;padding:8px;margin-bottom:10px}
+#mapBox{position:fixed;inset:0;z-index:60;background:#fff;display:flex;flex-direction:column}
+#map{flex:1}#mapBar{padding:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid #000}
+.hide{display:none!important}
+a.link{color:var(--accent);cursor:pointer;text-decoration:underline}
+</style>
+</head>
+<body>
+<header>
+  <h1>विकसित भारत - रोजगार व आजीविका हमी मिशन (ग्रामिण)</h1>
+  <div>युक्तधारा - विकसित ग्राम पंचायत प्लॅनिंग (VGPP) आराखडा</div>
+</header>
+<main id="app"></main>
+
+<div id="mapBox" class="hide" role="dialog" aria-label="नकाशा">
+  <div id="map"></div>
+  <div id="mapBar">
+    <span id="mapText" style="flex:1">नकाशावर कामाच्या ठिकाणी क्लिक करा</span>
+    <button id="mapOk">हे ठिकाण निवडा</button>
+    <button id="mapCancel" class="plain">रद्द</button>
+  </div>
+</div>
+<div id="msg" class="hide" role="status"></div>
+
+<script>
+/* ====== इथे Apps Script Web App ची URL टाका ====== */
+const API_URL = 'https://script.google.com/macros/s/AKfycbztgH-9pM4RFy3FoPgSPZeJIsuDtAtaVjFKjLE73bFN-bnSDuP6JJ6Iv8oXMtTXnBMi/exec';
+/* ================================================== */
+
+const $ = s => document.querySelector(s);
+const app = $('#app');
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},
+  set(k,v){try{v===null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
+};
+let token = store.get('yd_token'), S = null, section = 'a', editing = -1, combos = {}, timer = null;
+
+function toast(text, isErr){
+  const m=$('#msg'); m.textContent=text; m.className=isErr?'err':'';
+  clearTimeout(m.t); m.t=setTimeout(()=>m.className='hide', isErr?9000:5000);
+}
+$('#msg').onclick=()=>$('#msg').className='hide';
+
+async function api(action, body={}){
+  if(!API_URL.startsWith('https://')) throw new Error('index.html मध्ये API_URL भरलेली नाही.');
+  let res;
+  try{
+    const r = await fetch(API_URL,{method:'POST',body:JSON.stringify({action,token,...body})});
+    res = await r.json();
+  }catch(e){ throw new Error('सर्व्हरशी संपर्क झाला नाही. इंटरनेट व Web App URL तपासा.'); }
+  if(!res.ok){
+    const err=new Error(res.error); err.code=res.code;
+    if(res.code==='AUTH'){ signOut(); }
+    throw err;
+  }
+  return res.data;
+}
+async function busy(btn, fn){
+  const old=btn.textContent; btn.disabled=true; btn.textContent='कृपया थांबा...';
+  try{ await fn(); }catch(e){ toast(e.message,true); }
+  finally{ btn.disabled=false; btn.textContent=old; }
+}
+
+/* ---------- शोधता येणारा dropdown ---------- */
+function combo(host, label, getOptions, onChange){
+  const id='c'+Math.random().toString(36).slice(2);
+  host.innerHTML=`<label for="${id}">${esc(label)}</label><div class="combo"><input id="${id}" autocomplete="off" placeholder="शोधा / निवडा ▾" role="combobox" aria-expanded="false"><ul class="hide" role="listbox"></ul></div>`;
+  const input=host.querySelector('input'), ul=host.querySelector('ul');
+  let value='', shown=[], on=0;
+  const label_=v=>(getOptions().find(o=>o.value===v)||{}).label||'';
+  const close=()=>{ul.classList.add('hide'); input.setAttribute('aria-expanded','false');};
+  function draw(q){
+    q=q.trim().toLowerCase();
+    shown=getOptions().filter(o=>o.label.toLowerCase().includes(q));
+    on=Math.min(on,Math.max(shown.length-1,0));
+    ul.innerHTML=shown.length?shown.map((o,i)=>`<li role="option" data-i="${i}" class="${i===on?'on':''}">${esc(o.label)}</li>`).join(''):'<li>काहीही सापडले नाही</li>';
+    ul.classList.remove('hide'); input.setAttribute('aria-expanded','true');
+  }
+  function pick(o){ value=o.value; input.value=o.label; close(); onChange&&onChange(value); }
+  input.onfocus=()=>{on=0;draw('');input.select();};
+  input.onclick=()=>draw('');
+  input.oninput=()=>{on=0;draw(input.value);};
+  input.onkeydown=e=>{
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();on=Math.max(0,Math.min(shown.length-1,on+(e.key==='ArrowDown'?1:-1)));draw(input.value===label_(value)?'':input.value);ul.children[on]?.scrollIntoView({block:'nearest'});}
+    else if(e.key==='Enter'){e.preventDefault();if(!ul.classList.contains('hide')&&shown[on])pick(shown[on]);}
+    else if(e.key==='Escape')close();
+  };
+  ul.onmousedown=e=>e.preventDefault();
+  ul.onclick=e=>{const li=e.target.closest('li[data-i]'); if(li){pick(shown[+li.dataset.i]); input.blur();}};
+  input.onblur=()=>{close(); if(!input.value.trim()&&value){value='';onChange&&onChange('');} input.value=label_(value);};
+  return {
+    get value(){return value},
+    set(v){value=getOptions().some(o=>o.value===v)?v:''; input.value=label_(value);},
+    refresh(){ if(document.activeElement!==input) this.set(value); }
+  };
+}
+const opts = arr => arr.map(x=>({value:x,label:x}));
+const field = (id,label,attrs='') => `<div><label for="${id}">${label}</label><input id="${id}" ${attrs}></div>`;
+
+/* ---------- लॉगिन / नोंदणी / रिकव्हरी ---------- */
+function showLogin(){
+  app.innerHTML=`<div class="card narrow"><h2>लॉगिन</h2>
+  <form id="f">${field('uid','User ID','required autocomplete="username"')}${field('pw','पासवर्ड','type="password" required autocomplete="current-password"')}
+  <div class="row"><button>लॉगिन करा</button></div></form>
+  <div class="row"><a class="link" id="toReg" tabindex="0">नवीन युजर नोंदणी</a> | <a class="link" id="toFp" tabindex="0">User ID / पासवर्ड विसरलात?</a></div></div>`;
+  $('#f').onsubmit=e=>{e.preventDefault(); busy(e.submitter,async()=>{
+    token=(await api('login',{userId:$('#uid').value,password:$('#pw').value})).token;
+    store.set('yd_token',token); await loadData();
+  });};
+  $('#toReg').onclick=showRegister; $('#toFp').onclick=showForgot;
+}
+async function showRegister(){
+  app.innerHTML='<div class="card narrow">माहिती लोड होत आहे...</div>';
+  let pub;
+  try{pub=await api('publicData');}catch(e){toast(e.message,true);return showLogin();}
+  if(!pub.registrationOpen){toast('नोंदणी सध्या बंद आहे.',true);return showLogin();}
+  app.innerHTML=`<div class="card narrow"><h2>अधिकृत युजर नोंदणी</h2>
+  <div class="note">एका ग्राम पंचायतीसाठी कमाल २ युजर. अ‍ॅडमिन मंजुरीनंतरच लॉगिन करता येईल.</div>
+  <form id="f" class="grid" style="grid-template-columns:1fr">
+  <div id="rgp"></div>
+  ${field('name','पूर्ण नाव','required')}
+  <div><label for="role">पदनाम</label><select id="role" required><option value="">निवडा</option><option>ग्रामपंचायत अधिकारी</option><option>ग्रामरोजगार सहाय्यक</option><option>तांत्रीक अधिकारी</option><option>सरपंच</option><option>डेटा एन्ट्री ऑपरेटर</option></select></div>
+  ${field('mobile','मोबाईल नंबर','required inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10"')}
+  ${field('orderNo','नियुक्ती / प्राधिकार पत्र क्रमांक','required')}
+  ${field('trainingDate','प्रशिक्षण घेतल्याचा दिनांक','type="date" required')}
+  ${field('file','प्राधिकार पत्र / ओळखपत्र (PDF/JPG/PNG, कमाल ३ MB)','type="file" accept=".pdf,.jpg,.jpeg,.png" required')}
+  ${field('userId','नवीन User ID (इंग्रजी अक्षरे/अंक)','required minlength="4" maxlength="30" autocomplete="username"')}
+  ${field('password','पासवर्ड (किमान ८ अक्षरे)','type="password" required minlength="8" autocomplete="new-password"')}
+  ${field('password2','पासवर्ड पुन्हा','type="password" required autocomplete="new-password"')}
+  ${field('email','ईमेल (OTP व पासवर्ड रिकव्हरीसाठी)','type="email" required')}
+  <div class="row"><button type="button" id="otpBtn">ईमेलवर OTP पाठवा</button></div>
+  ${field('otp','ईमेलवर आलेला OTP','required inputmode="numeric" maxlength="6"')}
+  <label><input type="checkbox" id="declare" required>मी अधिकृत व्यक्ती असून भरलेली माहिती खरी आहे.</label>
+  <div class="row"><button>नोंदणी करा</button><button type="button" class="plain" id="back">मागे</button></div></form></div>`;
+  const gp=combo($('#rgp'),'ग्राम पंचायत नाव',()=>pub.gps.map(g=>({value:g.id,label:`${g.name} (ता. ${g.taluka}, जि. ${g.district})`})));
+  $('#back').onclick=showLogin;
+  $('#otpBtn').onclick=e=>{ if(!$('#email').reportValidity())return; busy(e.target,async()=>{await api('sendOtp',{email:$('#email').value});toast('OTP ईमेलवर पाठवला. Spam फोल्डरही तपासा.');});};
+  $('#f').onsubmit=e=>{e.preventDefault(); busy(e.submitter,async()=>{
+    if(!gp.value) throw new Error('ग्राम पंचायत निवडा.');
+    if($('#password').value!==$('#password2').value) throw new Error('दोन्ही पासवर्ड जुळत नाहीत.');
+    const f=$('#file').files[0];
+    if(f.size>3*1024*1024) throw new Error('फाईल ३ MB पेक्षा लहान हवी.');
+    const data=await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(',')[1]);r.onerror=no;r.readAsDataURL(f);});
+    const user={gpId:gp.value,declare:$('#declare').checked,file:{type:f.type,data}};
+    ['name','role','mobile','orderNo','trainingDate','userId','password','email'].forEach(k=>user[k]=$('#'+k).value);
+    const r=await api('register',{user,otp:$('#otp').value}); toast(r.message); showLogin();
+  });};
+}
+function showForgot(){
+  app.innerHTML=`<div class="card narrow"><h2>User ID / पासवर्ड रिकव्हरी</h2>
+  ${field('key','User ID किंवा नोंदणीकृत ईमेल / मोबाईल')}
+  <div class="row"><button id="send">OTP पाठवा</button></div>
+  <form id="f">${field('otp','OTP','required inputmode="numeric" maxlength="6"')}${field('pw','नवीन पासवर्ड','type="password" required minlength="8" autocomplete="new-password"')}
+  <div class="row"><button>पासवर्ड बदला</button><button type="button" class="plain" id="back">मागे</button></div></form></div>`;
+  $('#back').onclick=showLogin;
+  $('#send').onclick=e=>busy(e.target,async()=>{toast((await api('forgotStart',{key:$('#key').value})).message);});
+  $('#f').onsubmit=e=>{e.preventDefault(); busy(e.submitter,async()=>{
+    const r=await api('forgotFinish',{key:$('#key').value,otp:$('#otp').value,password:$('#pw').value}); toast(r.message); showLogin();
+  });};
+}
+function signOut(){ token=null; store.set('yd_token',null); S=null; clearInterval(timer); $('#mapBox').classList.add('hide'); showLogin(); }
+
+/* ---------- आराखडा ---------- */
+const draftKey = () => `yd_draft_${S.master.gp.id}_${S.master.fy}`;
+const copy = o => JSON.parse(JSON.stringify(o));
+function fromServer(d){
+  const p=d.plan, g=d.master.gp;
+  return { base:p?p.version:0, a:p?copy(p.a):[], b:p?copy(p.b):[],
+    sign:p?p.sign:{grs:g.grs,officer:g.officer,sarpanch:g.sarpanch,mobile:g.mobile} };
+}
+async function loadData(){
+  const d=await api('data');
+  S={user:d.user,master:d.master,plan:d.plan,...fromServer(d),dirty:false};
+  const dr=store.get(draftKey());
+  if(dr&&dr.base===S.base){Object.assign(S,dr,{dirty:true});toast('आधीचा जतन न केलेला मसुदा उघडला आहे.');}
+  else if(dr){store.set(draftKey(),null);toast('आराखडा सर्व्हरवर बदलला असल्याने जुना मसुदा काढला.',true);}
+  section='a'; editing=-1; showPlan();
+  clearInterval(timer); timer=setInterval(refresh,60000);
+}
+function changed(){
+  S.dirty=true; store.set(draftKey(),{base:S.base,a:S.a,b:S.b,sign:S.sign});
+  drawStatus(); drawTable();
+}
+/* अ‍ॅडमिनने शीटमध्ये केलेले बदल लगेच लागू करण्यासाठी */
+let refreshing=false;
+async function refresh(){
+  if(!S||refreshing||document.hidden) return;
+  refreshing=true;
+  try{
+    const d=await api('data'); if(!S)return;
+    if(d.master.fy!==S.master.fy||d.master.gp.id!==S.master.gp.id){await loadData();return;}
+    S.master=d.master; S.plan=d.plan;
+    if(!S.dirty&&(d.plan?d.plan.version:0)!==S.base){Object.assign(S,fromServer(d));fillSign();}
+    Object.values(combos).forEach(c=>c.refresh());
+    calc(); drawStatus(); drawTable();
+  }catch(e){}finally{refreshing=false;}
+}
+document.addEventListener('visibilitychange',refresh);
+
+/* किंमत व मनुष्य दिवस */
+function amounts(workId, qty){
+  const m=S.master, w=m.works.find(x=>x.id===workId);
+  if(!w) return null;
+  const n=Number(qty)||0;
+  const f=m.rounding==='FLOOR'?Math.floor:m.rounding==='CEIL'?Math.ceil:Math.round;
+  const unskilled=Math.round(w.unskilled*n*100)/100;
+  return {w, n, unskilled, cost:Math.round(w.cost*n*100)/100, mandays:m.wage>0?f(w.unskilled*n/m.wage):''};
+}
+const formName = () => section==='a'?'अ':'ब';
+const sectionWorks = () => S.master.works.filter(w=>w.form==='दोन्ही'||w.form===formName());
+
+function showPlan(){
+  const g=S.master.gp;
+  app.innerHTML=`
+  <div class="card"><b>${esc(S.user.name)}</b> | ग्राम पंचायत: <b>${esc(g.name)}</b> | ता. ${esc(g.taluka)} | जि. ${esc(g.district)} | वर्ष: <b>${esc(S.master.fy)}</b>
+    <button class="plain" id="out" style="float:right">लॉगआउट</button></div>
+  <div id="status"></div>
+  <div class="row tabs" style="margin:0 0 10px"><button data-s="a">प्रपत्र - अ (वैयक्तीक कामे)</button><button data-s="b">प्रपत्र - ब (सामुहिक कामे)</button></div>
+  <div class="card"><h2 id="formTitle"></h2>
+   <form id="item" novalidate><div class="grid">
+    <div id="cTa"></div><div id="cGp"></div><div id="cType"></div><div id="cWork"></div>
+    <div><label for="place" id="placeLabel"></label><input id="place" maxlength="200"></div>
+    ${field('lat','Lat.','inputmode="decimal"')}${field('lng','Long.','inputmode="decimal"')}
+    <div id="cUnit"></div>
+    ${field('qty','संख्या / हे.आर','type="number" min="0" step="any" inputmode="decimal"')}
+    <div id="cAg"></div>
+    ${field('cost','अंदाजीत किमंत (आपोआप)','readonly')}${field('md','मनुष्य दिवस (आपोआप)','readonly')}
+   </div>
+   <p id="how" aria-live="polite"></p>
+   <div class="row"><button type="button" class="plain" id="gps">📍 माझे लोकेशन</button><button type="button" class="plain" id="pickMap">🗺️ नकाशावर निवडा</button><span id="gpsInfo"></span></div>
+   <div class="row"><button id="add"></button><button type="button" class="plain" id="clear">रिकामे करा</button></div>
+   </form></div>
+  <div class="card"><div class="title" id="title"></div><div class="scroll" id="table"></div></div>
+  <div class="card"><h2>स्वाक्षरीसाठी नावे (ऐच्छिक)</h2><div class="grid">
+    ${field('grs','ग्रामरोजगार सहाय्यक - नाव')}${field('mobile','मो नंबर')}${field('officer','ग्रामपंचायत अधिकारी - नाव')}${field('sarpanch','सरपंच - नाव')}</div></div>
+  <div class="card row" style="justify-content:center">
+    <button id="save"></button><button id="dx" class="plain">⬇ Excel</button><button id="dp" class="plain">⬇ PDF</button><button id="discard" class="plain">बदल रद्द करा</button></div>`;
+
+  const m=()=>S.master;
+  combos={
+    ta:combo($('#cTa'),'तांत्रीक अधिकारी नाव',()=>opts(m().tas)),
+    gp:combo($('#cGp'),'ग्राम पंचायत नाव',()=>opts([m().gp.name])),
+    type:combo($('#cType'),'कामाचा प्रकार',()=>opts(m().types.filter(t=>sectionWorks().some(w=>w.type===t))),()=>{combos.work.set('');combos.unit.set('');calc();}),
+    work:combo($('#cWork'),'प्रस्तावित कामांचे नाव',()=>sectionWorks().filter(w=>(!combos.type.value||w.type===combos.type.value)&&m().types.includes(w.type)).map(w=>({value:w.id,label:w.name})),id=>{
+      const w=m().works.find(x=>x.id===id); if(w)combos.type.set(w.type); combos.unit.set(w?w.units[0]:''); calc();}),
+    unit:combo($('#cUnit'),'एकक (हेक्टर / नग / कि.मी.)',()=>{const w=m().works.find(x=>x.id===combos.work.value);return opts(w?w.units:[]);},()=>calc()),
+    agency:combo($('#cAg'),'कार्यान्वयीन यंत्रणा',()=>opts(m().agencies))
+  };
+  $('#out').onclick=()=>{api('logout').catch(()=>{});signOut();};
+  document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{section=b.dataset.s;resetItem();drawTable();});
+  $('#qty').oninput=calc;
+  $('#gps').onclick=()=>locate(true);
+  $('#pickMap').onclick=openMap;
+  $('#clear').onclick=resetItem;
+  $('#item').onsubmit=e=>{e.preventDefault();addItem();};
+  ['grs','mobile','officer','sarpanch'].forEach(k=>$('#'+k).oninput=e=>{S.sign[k]=e.target.value;changed();});
+  $('#save').onclick=e=>busy(e.target,save);
+  $('#dx').onclick=e=>busy(e.target,()=>download('excel'));
+  $('#dp').onclick=e=>busy(e.target,()=>download('pdf'));
+  $('#discard').onclick=()=>{ if(!confirm('जतन न केलेले सर्व बदल रद्द करायचे?'))return; store.set(draftKey(),null); busy($('#discard'),loadData); };
+  fillSign(); resetItem(); drawStatus(); drawTable();
+}
+function fillSign(){ ['grs','mobile','officer','sarpanch'].forEach(k=>{if($('#'+k))$('#'+k).value=S.sign[k]||'';}); }
+
+function drawStatus(){
+  if(!$('#status'))return;
+  const p=S.plan, m=S.master; let h='';
+  if(!(m.wage>0)) h+='<div class="note">⚠ अ‍ॅडमिनने मजुरी दर भरलेला नाही. मनुष्य दिवस मोजता येणार नाहीत.</div>';
+  if(!m.editOpen) h+='<div class="note">आराखडा बदल सध्या अ‍ॅडमिनने बंद केले आहेत. फक्त डाउनलोड करता येईल.</div>';
+  if(p) h+=`<div class="note">या ग्राम पंचायतीचा ${esc(m.fy)} चा आराखडा आधीच तयार आहे (आवृत्ती ${p.version}, शेवटचा बदल: ${esc(p.updatedBy)}, ${esc(p.updatedAt)}). नवीन आराखडा बनवता येणार नाही; यातच कामे वाढवा किंवा दुरुस्त करा.</div>`;
+  if((p?p.version:0)!==S.base) h+='<div class="note">⚠ दुसऱ्या युजरने आराखडा बदलला आहे. "बदल रद्द करा" दाबून नवीन आराखडा लोड करा.</div>';
+  if(S.dirty) h+='<div class="note">जतन न केलेले बदल आहेत. "आराखडा जतन करा" दाबा.</div>';
+  $('#status').innerHTML=h;
+  $('#save').textContent=p?'✔ बदल जतन करा':'✔ आराखडा तयार व जतन करा';
+  $('#save').disabled=!m.editOpen;
+  $('#dx').disabled=$('#dp').disabled=!p||S.dirty;
+}
+function calc(){
+  if(!$('#cost'))return;
+  const r=amounts(combos.work.value,$('#qty').value);
+  const ok=r&&r.n>0, u=combos.unit.value, rs=v=>'₹'+v.toLocaleString('en-IN');
+  $('#cost').value=ok?r.cost:''; $('#md').value=ok?r.mandays:'';
+  $('#how').textContent=ok?`किंमत: ${rs(r.w.cost)} × ${r.n} ${u} = ${rs(r.cost)} | अकुशल: ${rs(r.w.unskilled)} × ${r.n} = ${rs(r.unskilled)} | मनुष्य दिवस: ${rs(r.unskilled)} ÷ ${S.master.wage} = ${r.mandays}`:
+    r?`दर: ${rs(r.w.cost)} प्रति ${u||'एकक'}`:'';
+}
+function resetItem(){
+  editing=-1; $('#item').reset();
+  Object.values(combos).forEach(c=>c.set(''));
+  combos.gp.set(S.master.gp.name);
+  if(S.master.agencies.length===1) combos.agency.set(S.master.agencies[0]);
+  $('#formTitle').textContent=section==='a'?'प्रस्तावित नविन वैयक्तीक कामे (प्रपत्र - अ)':'प्रस्तावित नविन सामुहिक कामे (प्रपत्र - ब)';
+  $('#placeLabel').textContent=section==='a'?'लाभार्थी नाव/स्थळ / ठिकाण':'स्थळ / ठिकाण';
+  $('#add').textContent='+ काम यादीत जोडा'; $('#gpsInfo').textContent=''; $('#how').textContent='';
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.s===section));
+}
+
+/* ---------- लोकेशन ---------- */
+function position(){
+  return new Promise((ok,no)=>{
+    if(!navigator.geolocation) return no(new Error('या उपकरणावर लोकेशन उपलब्ध नाही.'));
+    navigator.geolocation.getCurrentPosition(ok,e=>no(new Error(e.code===1?'लोकेशन परवानगी द्या (browser settings).':'लोकेशन मिळाले नाही. GPS सुरू करून पुन्हा प्रयत्न करा.')),{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+  });
+}
+function setLL(lat,lng){ $('#lat').value=(+lat).toFixed(6); $('#lng').value=(+lng).toFixed(6); }
+async function locate(force){
+  if(!$('#lat'))return;
+  $('#gpsInfo').textContent='लोकेशन शोधत आहे...';
+  const before=$('#lat').value+'|'+$('#lng').value;
+  try{
+    const p=await position(); if(!$('#lat'))return;
+    if(!force&&before!==$('#lat').value+'|'+$('#lng').value) return;
+    setLL(p.coords.latitude,p.coords.longitude);
+    $('#gpsInfo').textContent=`अचूकता सुमारे ${Math.round(p.coords.accuracy)} मीटर`;
+  }catch(e){ if($('#gpsInfo'))$('#gpsInfo').textContent=e.message; }
+}
+/* नवीन काम भरण्यास सुरुवात होताच लोकेशन आपोआप */
+document.addEventListener('focusin',e=>{ if(e.target.closest('#item')&&editing<0&&!$('#lat').value&&!$('#lng').value&&!['lat','lng'].includes(e.target.id)&&!$('#item').dataset.loc){ $('#item').dataset.loc=1; locate(false).finally(()=>{if($('#item'))delete $('#item').dataset.loc;}); }});
+
+function loadTag(tag,attrs){return new Promise((ok,no)=>{const el=Object.assign(document.createElement(tag),attrs);el.onload=ok;el.onerror=()=>{el.remove();no(new Error('नकाशा लोड झाला नाही.'));};document.head.appendChild(el);});}
+let picked=null, gmap=null, gmarker=null, lmap=null, lmarker=null, gFailed=false;
+window.gm_authFailure=()=>{gFailed=true;gmap=null;toast('Google Map key चालत नाही. नकाशा बंद करून पुन्हा उघडा; पर्यायी नकाशा दिसेल.',true);};
+function mark(lat,lng){
+  picked={lat,lng}; $('#mapText').textContent=`Lat: ${lat.toFixed(6)}  Long: ${lng.toFixed(6)}`;
+  if(gmap&&!gFailed){gmarker.setPosition({lat,lng});gmarker.setVisible(true);}
+  else if(lmap){lmarker.setLatLng([lat,lng]).addTo(lmap);}
+}
+async function openMap(){
+  let lat=parseFloat($('#lat').value), lng=parseFloat($('#lng').value);
+  const have=isFinite(lat)&&isFinite(lng);
+  if(!have){ try{const p=await position();lat=p.coords.latitude;lng=p.coords.longitude;}catch(e){toast(e.message,true);lat=17.6805;lng=74.0183;} }
+  $('#mapBox').classList.remove('hide'); picked=null; $('#mapText').textContent='नकाशावर कामाच्या ठिकाणी क्लिक करा';
+  try{
+    const key=S.master.mapsKey;
+    if(key&&!gFailed){
+      if(!window.google?.maps){
+        await new Promise((ok,no)=>{window.gmReady=ok;loadTag('script',{src:`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&callback=gmReady&loading=async`}).catch(no);});
+      }
+      if(!gmap){
+        $('#map').innerHTML=''; lmap=null;
+        gmap=new google.maps.Map($('#map'),{center:{lat,lng},zoom:17,mapTypeId:'hybrid',streetViewControl:false});
+        gmarker=new google.maps.Marker({map:gmap,draggable:true,visible:false});
+        gmap.addListener('click',e=>mark(e.latLng.lat(),e.latLng.lng()));
+        gmarker.addListener('dragend',e=>mark(e.latLng.lat(),e.latLng.lng()));
+      } else {gmap.setCenter({lat,lng});}
+    } else {
+      if(!window.L){
+        await loadTag('link',{rel:'stylesheet',href:'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'});
+        await loadTag('script',{src:'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'});
+      }
+      if(!lmap){
+        $('#map').innerHTML=''; gmap=null;
+        const el=document.createElement('div'); el.style.height='100%'; $('#map').appendChild(el);
+        lmap=L.map(el).setView([lat,lng],17);
+        const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery © Esri'}).addTo(lmap);
+        const street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'});
+        L.control.layers({'सॅटेलाईट':sat,'रस्ते':street}).addTo(lmap);
+        lmarker=L.marker([lat,lng],{draggable:true});
+        lmap.on('click',e=>{const p=e.latlng.wrap();mark(p.lat,p.lng);});
+        lmarker.on('dragend',()=>{const p=lmarker.getLatLng().wrap();mark(p.lat,p.lng);});
+      } else {lmap.invalidateSize();lmap.setView([lat,lng],17);}
+    }
+    mark(lat,lng);
+  }catch(e){toast(e.message,true);$('#mapBox').classList.add('hide');}
+}
+$('#mapOk').onclick=()=>{ if(picked){setLL(picked.lat,picked.lng);$('#gpsInfo').textContent='नकाशावरून निवडले';} $('#mapBox').classList.add('hide'); };
+$('#mapCancel').onclick=()=>$('#mapBox').classList.add('hide');
+
+/* ---------- यादी ---------- */
+function addItem(){
+  const r=amounts(combos.work.value,$('#qty').value);
+  const lat=$('#lat').value.trim(), lng=$('#lng').value.trim(), place=$('#place').value.trim(), qty=$('#qty').value;
+  const err = !combos.ta.value?'तांत्रीक अधिकारी निवडा.' : !combos.gp.value?'ग्राम पंचायत निवडा.' : !r?'प्रस्तावित काम निवडा.' :
+    !place?$('#placeLabel').textContent+' भरा.' : !lat||!(Math.abs(lat)<=90)?'योग्य Lat. भरा.' : !lng||!(Math.abs(lng)<=180)?'योग्य Long. भरा.' :
+    !r.w.units.includes(combos.unit.value)?'एकक निवडा.' : !(qty>0)?'संख्या / हे.आर भरा.' :
+    ['नग','संख्या'].includes(combos.unit.value)&&qty%1!==0?combos.unit.value+' पूर्ण अंकात भरा.' : !combos.agency.value?'कार्यान्वयीन यंत्रणा निवडा.' : !(S.master.wage>0)?'मजुरी दर उपलब्ध नाही.' : '';
+  if(err) return toast(err,true);
+  const it={ta:combos.ta.value,gp:combos.gp.value,type:r.w.type,work:r.w.name,workId:r.w.id,place,lat,lng,qty,unit:combos.unit.value,agency:combos.agency.value,cost:r.cost,mandays:r.mandays};
+  if(editing>=0) S[section][editing]=it; else S[section].push(it);
+  const keep={ta:it.ta,agency:it.agency};
+  resetItem(); combos.ta.set(keep.ta); combos.agency.set(keep.agency);
+  changed(); toast('यादीत जोडले. शेवटी "जतन करा" दाबा.');
+}
+function editItem(i){
+  resetItem(); editing=i; const it=S[section][i];
+  combos.ta.set(it.ta); combos.type.set(it.type); combos.work.set(it.workId); combos.agency.set(it.agency);
+  const w=S.master.works.find(x=>x.id===it.workId); combos.unit.set(it.unit||(w?w.units[0]:''));
+  ['place','lat','lng','qty'].forEach(k=>$('#'+k).value=it[k]);
+  $('#add').textContent=`✔ ओळ ${i+1} अद्ययावत करा`; calc(); $('#item').scrollIntoView({behavior:'smooth'});
+}
+function drawTable(){
+  if(!$('#table'))return;
+  const g=S.master.gp, isA=section==='a';
+  $('#title').innerHTML=`विकसित भारत - रोजगार व आजीविका हमी मिशन (ग्रामिण)<br>विकसित ग्राम पंचायत प्लॅनिंग (VGPP) तालुका :${esc(g.taluka)} जिल्हा- ${esc(g.district)}<br>${isA?'प्रस्तावित नविन वैयक्तीक कामे (प्रपत्र - अ)':'प्रस्तावित नविन सामुहिक कामे (प्रपत्र - ब)'}`;
+  const heads=['अ.क्र.','तांत्रीक अधिकारी नाव','ग्राम पंचायत नाव','कामाचा प्रकार','प्रस्तावित कामांचे नाव',isA?'लाभार्थी नाव/स्थळ / ठिकाण':'स्थळ / ठिकाण','Lat.','Long.','संख्या / हे.आर','कार्यान्वयीन यंत्रणा','अंदाजीत किमंत','मनुष्य दिवस','कृती'];
+  let cost=0,days=0;
+  const body=S[section].map((it,i)=>{
+    /* चालू दराने आकडे दाखवा */
+    const r=amounts(it.workId,it.qty), c=r?r.cost:it.cost, d=r&&r.mandays!==''?r.mandays:it.mandays;
+    cost+=Number(c)||0; days+=Number(d)||0;
+    const cells=[i+1,it.ta,it.gp,r?r.w.type:it.type,r?r.w.name:it.work,it.place,it.lat,it.lng,`${it.qty} ${it.unit||''}`,it.agency,c,d];
+    return `<tr class="${r&&r.w.units.includes(it.unit)?'':'bad'}">${cells.map(v=>`<td>${esc(v)}</td>`).join('')}<td><button data-e="${i}">दुरुस्त</button><button class="plain" data-d="${i}">काढा</button></td></tr>`;
+  }).join('');
+  $('#table').innerHTML=`<table><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr><tr class="num">${heads.map((h,i)=>`<th>${i<12?i+1:''}</th>`).join('')}</tr></thead><tbody>${body||'<tr><td colspan="13" style="text-align:center">अजून काम जोडलेले नाही</td></tr>'}</tbody></table><p><b>एकूण कामे: ${S[section].length} | एकूण किंमत: ₹${cost.toLocaleString('en-IN')} | एकूण मनुष्य दिवस: ${days.toLocaleString('en-IN')}</b></p>`;
+  $('#table').querySelectorAll('[data-e]').forEach(b=>b.onclick=()=>editItem(+b.dataset.e));
+  $('#table').querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{ if(!confirm('ही ओळ काढायची?'))return; S[section].splice(+b.dataset.d,1); resetItem(); changed(); });
+}
+
+/* ---------- जतन व डाउनलोड ---------- */
+function saveFile(f){
+  const bytes=Uint8Array.from(atob(f.data),c=>c.charCodeAt(0));
+  const url=URL.createObjectURL(new Blob([bytes],{type:f.type}));
+  const a=Object.assign(document.createElement('a'),{href:url,download:f.name});
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+let cached=null;
+async function save(){
+  if(!S.a.length&&!S.b.length) throw new Error('किमान एक काम जोडा.');
+  if(!confirm(`प्रपत्र अ: ${S.a.length} कामे, प्रपत्र ब: ${S.b.length} कामे. जतन करायचे?`)) return;
+  const key=draftKey();
+  const r=await api('savePlan',{fy:S.master.fy,baseVersion:S.base,a:S.a,b:S.b,sign:S.sign});
+  store.set(key,null); cached=r.files?{version:r.version,gp:S.master.gp.id,files:r.files}:null;
+  await loadData();
+  toast(r.fileError||'आराखडा जतन झाला. आता Excel / PDF डाउनलोड करा.',!!r.fileError);
+}
+async function download(kind){
+  if(!cached||cached.version!==S.base||cached.gp!==S.master.gp.id) cached={version:S.base,gp:S.master.gp.id,files:await api('getFiles')};
+  saveFile(cached.files[kind]);
+}
+window.addEventListener('beforeunload',e=>{ if(S&&S.dirty) e.preventDefault(); });
+
+if(token){ app.innerHTML='<div class="card narrow">लोड होत आहे...</div>'; loadData().catch(e=>{toast(e.message,true); if(e.code!=='AUTH')showLogin();}); }
+else showLogin();
+</script>
+</body>
+</html>
