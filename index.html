@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>युक्तधारा VGPP आराखडा</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#D99694">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Tiro+Devanagari+Marathi&display=swap" rel="stylesheet">
 <style>
 :root{--head:#D99694;--ink:#000;--soft:#f7ecec;--accent:#8c2f2c}
@@ -42,6 +46,9 @@ tr.bad td{background:#fff3b0}
 #mapBox{position:fixed;inset:0;z-index:60;background:#fff;display:flex;flex-direction:column}
 #map{flex:1}#mapBar{padding:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid #000}
 .hide{display:none!important}
+#install{position:fixed;inset:0;z-index:80;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;overflow:auto}
+#install img{width:110px;height:110px;border:1px solid #000}
+#install button{width:min(100%,320px);font-size:22px}
 a.link{color:var(--accent);cursor:pointer;text-decoration:underline}
 </style>
 </head>
@@ -61,6 +68,37 @@ a.link{color:var(--accent);cursor:pointer;text-decoration:underline}
   </div>
 </div>
 <div id="msg" class="hide" role="status"></div>
+<div id="install" class="hide" role="dialog" aria-label="अ‍ॅप इन्स्टॉल">
+  <img src="icon-192.png" alt="">
+  <h2>युक्तधारा VGPP आराखडा अ‍ॅप</h2>
+  <div id="installText"></div>
+  <button id="installBtn">⬇ अ‍ॅप इन्स्टॉल करा</button>
+  <button id="installSkip" class="plain">ब्राउझरमध्येच वापरा</button>
+</div>
+
+<script>
+/* अ‍ॅप इन्स्टॉल (PWA) */
+(()=>{
+  const box=document.getElementById('install'), text=document.getElementById('installText'), btn=document.getElementById('installBtn');
+  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+  document.getElementById('installSkip').onclick=()=>box.classList.add('hide');
+  if(matchMedia('(display-mode: standalone)').matches||navigator.standalone) return;
+  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+  let prompt_=null;
+  const help=ios?'iPhone: ही लिंक Safari मध्ये उघडा → Share (⬆) बटण → "Add to Home Screen" → Add.':
+    'बटण चालत नसल्यास: ही लिंक Chrome मध्ये उघडा → वरील ⋮ मेनू → "Install app" किंवा "Add to Home screen". आधीच इन्स्टॉल असल्यास होम स्क्रीनवरील अ‍ॅप उघडा.';
+  box.classList.remove('hide');
+  if(ios){ btn.classList.add('hide'); text.textContent=help; }
+  else text.textContent='खालील बटण दाबून अ‍ॅप फोनवर इन्स्टॉल करा.';
+  addEventListener('beforeinstallprompt',e=>{e.preventDefault(); prompt_=e;});
+  btn.onclick=async()=>{
+    if(!prompt_){ text.textContent=help; return; }
+    const p=prompt_; prompt_=null; p.prompt();
+    if((await p.userChoice).outcome!=='accepted') text.textContent=help;
+  };
+  addEventListener('appinstalled',()=>{ btn.classList.add('hide'); text.textContent='✔ अ‍ॅप इन्स्टॉल होत आहे. पूर्ण झाल्यावर होम स्क्रीनवरील "VGPP आराखडा" चिन्ह दाबून उघडा.'; });
+})();
+</script>
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
