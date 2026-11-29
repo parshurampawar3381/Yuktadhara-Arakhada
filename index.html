@@ -51,6 +51,8 @@ tr.bad td{background:#fff3b0}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
 .stats div{border:1px solid #000;background:var(--soft);padding:10px;text-align:center}.stats b{display:block;font-size:30px}
 #admin table{min-width:700px}#admin td{height:auto}
+#admin tr.pick{cursor:pointer}#admin tr.pick:hover td,#admin tr.pick:focus td{background:var(--soft)}
+.adbar{position:sticky;top:-12px;z-index:5;display:flex;justify-content:space-between;gap:8px;background:#f4f4f4;padding:10px 0}
 footer{text-align:center;font-weight:bold;font-size:16px;padding:12px;border-top:1px solid #000;background:var(--soft);overflow-wrap:anywhere}
 #install{position:fixed;inset:0;z-index:80;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;overflow:auto}
 #install img{width:110px;height:110px;border:1px solid #000}
@@ -161,27 +163,72 @@ $('#logo').onclick=()=>{
   clearTimeout(tapTimer); tapTimer=setTimeout(()=>taps=0,2000);
   if(++taps>=7){taps=0;openAdmin();}
 };
+/* पातळी: ० = अ‍ॅप, १ = अहवाल, २ = गावाचा आराखडा. फोनचे back बटणही एक पातळी मागे नेते. */
+let ad=null;
+const backBar = (extra='') => `<div class="adbar"><button class="adBack">← मागे</button>${extra}</div>`;
+function adRender(html){
+  $('#admin').innerHTML=html; $('#admin').scrollTop=0;
+  $('#admin').querySelectorAll('.adBack').forEach(b=>b.onclick=()=>history.back());
+}
+function adClose(){ ad=null; $('#admin').innerHTML=''; $('#admin').classList.add('hide'); }
+addEventListener('popstate',e=>{
+  if(!ad) return;
+  const level=e.state&&e.state.ad;
+  if(!level) return adClose();
+  ad.view++; if(ad.data) drawAdmin();
+});
 function openAdmin(){
-  const box=$('#admin'); let pin='';
-  const close=()=>{pin='';box.innerHTML='';box.classList.add('hide');};
-  box.classList.remove('hide');
-  box.innerHTML=`<div class="card narrow"><h2>अ‍ॅडमिन अहवाल</h2><form id="pinForm">${field('pin','अ‍ॅडमिन PIN','type="password" required autocomplete="off"')}
-    <div class="row"><button>अहवाल पहा</button><button type="button" class="plain" id="adClose">बंद</button></div></form></div>`;
-  $('#adClose').onclick=close;
-  const load=async()=>{const d=await api('adminStats',{pin});if(pin)drawAdmin(d,load,close);};
-  $('#pinForm').onsubmit=e=>{e.preventDefault();pin=$('#pin').value;busy(e.submitter,load);};
+  if(ad) return;
+  ad={pin:'',data:null,view:0,scroll:0};
+  history.pushState({ad:1},'');
+  $('#admin').classList.remove('hide');
+  adRender(`${backBar()}<div class="card narrow"><h2>अ‍ॅडमिन अहवाल</h2><form id="pinForm">${field('pin','अ‍ॅडमिन PIN','type="password" required autocomplete="off"')}
+    <div class="row"><button>अहवाल पहा</button></div></form></div>`);
+  $('#pinForm').onsubmit=e=>{e.preventDefault();const a=ad;a.pin=$('#pin').value;busy(e.submitter,()=>loadStats(a));};
   $('#pin').focus();
 }
-function drawAdmin(d,load,close){
-  const c=d.counts;
+async function loadStats(a){
+  const view=a.view, d=await api('adminStats',{pin:a.pin});
+  if(ad!==a||a.view!==view) return;
+  a.data=d; drawAdmin();
+}
+const adTable=(heads,rows,empty,keys)=>`<div class="scroll"><table><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map((r,i)=>`<tr${keys?` class="pick" tabindex="0" data-gp="${esc(keys[i].gp)}" data-who="${esc(keys[i].who)}"`:''}>${r.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${heads.length}">${empty}</td></tr>`}</tbody></table></div>`;
+function drawAdmin(){
+  const d=ad.data, c=d.counts;
   const tile=(t,v)=>`<div><b>${esc(v)}</b>${t}</div>`;
-  const table=(heads,rows,empty)=>`<div class="scroll"><table><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map(r=>`<tr>${r.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${heads.length}">${empty}</td></tr>`}</tbody></table></div>`;
-  $('#admin').innerHTML=`<div class="card"><h2>अ‍ॅडमिन अहवाल - ${esc(d.fy)}</h2><div class="row" style="justify-content:center"><span>वेळ: ${esc(d.time)}</span><button id="adRefresh">रिफ्रेश</button><button class="plain" id="adClose">बंद</button></div></div>
+  adRender(`${backBar('<button id="adRefresh" class="plain">रिफ्रेश</button>')}
+  <div class="card"><h2>अ‍ॅडमिन अहवाल - ${esc(d.fy)}</h2><div style="text-align:center">वेळ: ${esc(d.time)}</div></div>
   <div class="card stats">${tile('आता ऑनलाईन',c.online)}${tile('आज वापरलेले',c.today)}${tile('७ दिवसांत वापरलेले',c.week)}${tile('सुरू युजर',c.active)}${tile('एकूण नोंदणी',c.users)}${tile('तयार आराखडे (या वर्षी)',c.plans)}${tile('आराखडा बाकी गावे',c.pending)}${tile('एकूण सक्रिय गावे',c.gps)}${tile('सर्व वर्षांचे आराखडे',c.allPlans)}</div>
-  <div class="card"><h2>आराखडा तयार असलेली गावे</h2>${table(['अ.क्र.','ग्राम पंचायत','तालुका','अ कामे','ब कामे','एकूण किंमत','मनुष्य दिवस','आवृत्ती','शेवटचा बदल'],d.plans.map((p,i)=>[i+1,p.gp,p.taluka,p.a,p.b,p.cost.toLocaleString('en-IN'),p.mandays.toLocaleString('en-IN'),p.version,p.updated]),'अजून एकही आराखडा तयार नाही')}</div>
-  <div class="card"><h2>युजर</h2>${table(['स्थिती','नाव','User ID','मोबाईल','ग्राम पंचायत','खाते','शेवटचा वापर'],d.users.map(u=>[u.online?'🟢 ऑनलाईन':'⚪ ऑफलाईन',u.name,u.id,u.mobile,u.gp,u.status,u.last||'-']),'युजर नाहीत')}</div>`;
-  $('#adClose').onclick=close;
-  $('#adRefresh').onclick=e=>busy(e.target,load);
+  <div class="card"><h2>आराखडा तयार असलेली गावे</h2><p>आराखडा पाहण्यासाठी ओळीवर क्लिक करा.</p>${adTable(['अ.क्र.','ग्राम पंचायत','तालुका','अ कामे','ब कामे','एकूण किंमत','मनुष्य दिवस','आवृत्ती','शेवटचा बदल'],d.plans.map((p,i)=>[i+1,p.gp,p.taluka,p.a,p.b,p.cost.toLocaleString('en-IN'),p.mandays.toLocaleString('en-IN'),p.version,p.updated]),'अजून एकही आराखडा तयार नाही',d.plans.map(p=>({gp:p.gpId,who:p.gp})))}</div>
+  <div class="card"><h2>युजर</h2><p>युजरच्या गावाचा आराखडा पाहण्यासाठी ओळीवर क्लिक करा.</p>${adTable(['स्थिती','नाव','User ID','मोबाईल','ग्राम पंचायत','खाते','शेवटचा वापर'],d.users.map(u=>[u.online?'🟢 ऑनलाईन':'⚪ ऑफलाईन',u.name,u.id,u.mobile,u.gp,u.status,u.last||'-']),'युजर नाहीत',d.users.map(u=>({gp:u.gpId,who:`${u.name} (${u.id}) - ${u.gp}`})))}</div>`);
+  $('#admin').scrollTop=ad.scroll;
+  $('#adRefresh').onclick=e=>{const a=ad;a.scroll=$('#admin').scrollTop;busy(e.target,()=>loadStats(a));};
+  $('#admin').querySelectorAll('tr.pick').forEach(tr=>{
+    const open=()=>{ad.scroll=$('#admin').scrollTop;history.pushState({ad:2},'');showAdminPlan(tr.dataset.gp,tr.dataset.who);};
+    tr.onclick=open; tr.onkeydown=e=>{if(e.key==='Enter')open();};
+  });
+}
+async function showAdminPlan(gpId,who,fy){
+  const a=ad, view=++a.view;
+  const current=()=>ad===a&&a.view===view;
+  adRender(`${backBar()}<div class="card narrow">आराखडा लोड होत आहे...</div>`);
+  let r;
+  try{ r=await api('adminPlan',{pin:a.pin,gpId,fy}); }
+  catch(e){ if(current()){toast(e.message,true);adRender(`${backBar()}<div class="card narrow">${esc(e.message)}</div>`);} return; }
+  if(!current()) return;
+  const p=r.plan;
+  if(!p) return adRender(`${backBar()}<div class="card narrow"><h2>${esc(who)}</h2>या गावाचा आराखडा अजून तयार झालेला नाही.</div>`);
+  const section=(title,items,place)=>`<div class="card"><h2>${title}</h2>${adTable(['अ.क्र.','तांत्रीक अधिकारी नाव','ग्राम पंचायत नाव','कामाचा प्रकार','प्रस्तावित कामांचे नाव',place,'Lat.','Long.','संख्या / हे.आर','कार्यान्वयीन यंत्रणा','अंदाजीत किमंत','मनुष्य दिवस'],items.map((x,i)=>[i+1,x.ta,x.gp,x.type,x.work,x.place,x.lat,x.lng,`${x.qty} ${x.unit||''}`,x.agency,x.cost,x.mandays]),'या प्रपत्रात काम नाही')}</div>`;
+  adRender(`${backBar()}
+  <div class="card"><h2>${esc(who)}</h2><div style="text-align:center">ग्राम पंचायत: <b>${esc(p.gp)}</b> | ता. ${esc(p.taluka)} | वर्ष: <b>${esc(p.fy)}</b> | आवृत्ती ${esc(p.version)}<br>तयार: ${esc(p.createdBy)} (${esc(p.createdAt)}) | शेवटचा बदल: ${esc(p.updatedBy)} (${esc(p.updatedAt)})</div>
+   <div class="row" style="justify-content:center">${r.years.length>1?r.years.map(y=>`<button class="${y===p.fy?'':'plain'}" data-fy="${esc(y)}">${esc(y)}</button>`).join(''):''}</div>
+   <div class="row" style="justify-content:center"><button id="adX">⬇ Excel</button><button id="adP">⬇ PDF</button></div></div>
+  ${section('प्रपत्र - अ (वैयक्तीक कामे)',p.a,'लाभार्थी नाव/स्थळ / ठिकाण')}${section('प्रपत्र - ब (सामुहिक कामे)',p.b,'स्थळ / ठिकाण')}`);
+  $('#admin').querySelectorAll('[data-fy]').forEach(b=>b.onclick=()=>showAdminPlan(gpId,who,b.dataset.fy));
+  let files=null;
+  const get=async kind=>{ files=files||await api('adminFiles',{pin:a.pin,gpId,fy:p.fy}); saveFile(files[kind]); };
+  $('#adX').onclick=e=>busy(e.target,()=>get('excel'));
+  $('#adP').onclick=e=>busy(e.target,()=>get('pdf'));
 }
 
 /* ---------- शोधता येणारा dropdown ---------- */
