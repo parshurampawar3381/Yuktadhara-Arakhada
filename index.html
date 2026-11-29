@@ -49,7 +49,7 @@ tr.bad td{background:#fff3b0}
 #logo{width:64px;height:64px;border:1px solid #000;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
 #admin{position:fixed;inset:0;z-index:70;background:#f4f4f4;overflow:auto;padding:12px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
-.stats div{border:1px solid #000;background:var(--soft);padding:10px;text-align:center}.stats b{display:block;font-size:30px}
+.stats button{background:var(--soft);padding:10px;text-align:center}.stats button:hover{background:var(--head)}.stats b{display:block;font-size:30px}
 #admin table{min-width:700px}#admin td{height:auto}
 #admin tr.pick{cursor:pointer}#admin tr.pick:hover td,#admin tr.pick:focus td{background:var(--soft)}
 .adbar{position:sticky;top:-12px;z-index:5;display:flex;justify-content:space-between;gap:8px;background:#f4f4f4;padding:10px 0}
@@ -163,7 +163,7 @@ $('#logo').onclick=()=>{
   clearTimeout(tapTimer); tapTimer=setTimeout(()=>taps=0,2000);
   if(++taps>=7){taps=0;openAdmin();}
 };
-/* पातळी: ० = अ‍ॅप, १ = अहवाल, २ = गावाचा आराखडा. फोनचे back बटणही एक पातळी मागे नेते. */
+/* ad.stack मधील प्रत्येक स्क्रीन म्हणजे एक पातळी. "मागे" बटण व फोनचे back बटण एक पातळी मागे नेतात. */
 let ad=null;
 const backBar = (extra='') => `<div class="adbar"><button class="adBack">← मागे</button>${extra}</div>`;
 function adRender(html){
@@ -171,45 +171,86 @@ function adRender(html){
   $('#admin').querySelectorAll('.adBack').forEach(b=>b.onclick=()=>history.back());
 }
 function adClose(){ ad=null; $('#admin').innerHTML=''; $('#admin').classList.add('hide'); }
+function adShow(){ ad.view++; const top=ad.stack[ad.stack.length-1]; top.draw(); $('#admin').scrollTop=top.scroll||0; }
+function adPush(draw){
+  ad.stack[ad.stack.length-1].scroll=$('#admin').scrollTop;
+  ad.stack.push({draw}); history.pushState({ad:ad.stack.length},''); adShow();
+}
 addEventListener('popstate',e=>{
   if(!ad) return;
   const level=e.state&&e.state.ad;
   if(!level) return adClose();
-  ad.view++; if(ad.data) drawAdmin();
+  if(level<ad.stack.length){ ad.stack.length=level; adShow(); }
 });
 function openAdmin(){
   if(ad) return;
-  ad={pin:'',data:null,view:0,scroll:0};
+  ad={pin:'',data:null,view:0,stack:[{draw:drawPin}]};
   history.pushState({ad:1},'');
-  $('#admin').classList.remove('hide');
+  $('#admin').classList.remove('hide'); adShow();
+}
+function drawPin(){
   adRender(`${backBar()}<div class="card narrow"><h2>अ‍ॅडमिन अहवाल</h2><form id="pinForm">${field('pin','अ‍ॅडमिन PIN','type="password" required autocomplete="off"')}
     <div class="row"><button>अहवाल पहा</button></div></form></div>`);
-  $('#pinForm').onsubmit=e=>{e.preventDefault();const a=ad;a.pin=$('#pin').value;busy(e.submitter,()=>loadStats(a));};
+  $('#pinForm').onsubmit=e=>{e.preventDefault();const a=ad;a.pin=$('#pin').value;busy(e.submitter,async()=>{
+    const view=a.view, d=await api('adminStats',{pin:a.pin});
+    if(ad!==a||a.view!==view) return;
+    a.data=d; a.stack[0]={draw:drawAdmin}; adShow();
+  });};
   $('#pin').focus();
 }
-async function loadStats(a){
-  const view=a.view, d=await api('adminStats',{pin:a.pin});
-  if(ad!==a||a.view!==view) return;
-  a.data=d; drawAdmin();
+function bindRefresh(){
+  $('#adRefresh').onclick=e=>{const a=ad;busy(e.target,async()=>{
+    const view=a.view, d=await api('adminStats',{pin:a.pin});
+    if(ad!==a||a.view!==view) return;
+    a.data=d; a.stack[a.stack.length-1].scroll=$('#admin').scrollTop; adShow();
+  });};
 }
-const adTable=(heads,rows,empty,keys)=>`<div class="scroll"><table><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map((r,i)=>`<tr${keys?` class="pick" tabindex="0" data-gp="${esc(keys[i].gp)}" data-who="${esc(keys[i].who)}"`:''}>${r.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${heads.length}">${empty}</td></tr>`}</tbody></table></div>`;
-function drawAdmin(){
-  const d=ad.data, c=d.counts;
-  const tile=(t,v)=>`<div><b>${esc(v)}</b>${t}</div>`;
-  adRender(`${backBar('<button id="adRefresh" class="plain">रिफ्रेश</button>')}
-  <div class="card"><h2>अ‍ॅडमिन अहवाल - ${esc(d.fy)}</h2><div style="text-align:center">वेळ: ${esc(d.time)}</div></div>
-  <div class="card stats">${tile('आता ऑनलाईन',c.online)}${tile('आज वापरलेले',c.today)}${tile('७ दिवसांत वापरलेले',c.week)}${tile('सुरू युजर',c.active)}${tile('एकूण नोंदणी',c.users)}${tile('तयार आराखडे (या वर्षी)',c.plans)}${tile('आराखडा बाकी गावे',c.pending)}${tile('एकूण सक्रिय गावे',c.gps)}${tile('सर्व वर्षांचे आराखडे',c.allPlans)}</div>
-  <div class="card"><h2>आराखडा तयार असलेली गावे</h2><p>आराखडा पाहण्यासाठी ओळीवर क्लिक करा.</p>${adTable(['अ.क्र.','ग्राम पंचायत','तालुका','अ कामे','ब कामे','एकूण किंमत','मनुष्य दिवस','आवृत्ती','शेवटचा बदल'],d.plans.map((p,i)=>[i+1,p.gp,p.taluka,p.a,p.b,p.cost.toLocaleString('en-IN'),p.mandays.toLocaleString('en-IN'),p.version,p.updated]),'अजून एकही आराखडा तयार नाही',d.plans.map(p=>({gp:p.gpId,who:p.gp})))}</div>
-  <div class="card"><h2>युजर</h2><p>युजरच्या गावाचा आराखडा पाहण्यासाठी ओळीवर क्लिक करा.</p>${adTable(['स्थिती','नाव','User ID','मोबाईल','ग्राम पंचायत','खाते','शेवटचा वापर'],d.users.map(u=>[u.online?'🟢 ऑनलाईन':'⚪ ऑफलाईन',u.name,u.id,u.mobile,u.gp,u.status,u.last||'-']),'युजर नाहीत',d.users.map(u=>({gp:u.gpId,who:`${u.name} (${u.id}) - ${u.gp}`})))}</div>`);
-  $('#admin').scrollTop=ad.scroll;
-  $('#adRefresh').onclick=e=>{const a=ad;a.scroll=$('#admin').scrollTop;busy(e.target,()=>loadStats(a));};
+/* keys दिल्यास ओळीवर क्लिक करून आराखडा उघडतो */
+const adTable=(heads,rows,empty,keys)=>`<div class="scroll"><table><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map((r,i)=>`<tr${keys?` class="pick" tabindex="0" data-gp="${esc(keys[i].gp)}" data-who="${esc(keys[i].who)}" data-fy="${esc(keys[i].fy||'')}"`:''}>${r.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${heads.length}">${empty}</td></tr>`}</tbody></table></div>`;
+function bindRows(){
   $('#admin').querySelectorAll('tr.pick').forEach(tr=>{
-    const open=()=>{ad.scroll=$('#admin').scrollTop;history.pushState({ad:2},'');showAdminPlan(tr.dataset.gp,tr.dataset.who);};
+    const open=()=>{const {gp,who,fy}=tr.dataset; const state={fy};adPush(()=>showAdminPlan(gp,who,state));};
     tr.onclick=open; tr.onkeydown=e=>{if(e.key==='Enter')open();};
   });
 }
-async function showAdminPlan(gpId,who,fy){
-  const a=ad, view=++a.view;
+function userTable(list,empty){
+  return adTable(['अ.क्र.','स्थिती','नाव','User ID','मोबाईल','ग्राम पंचायत','खाते','शेवटचा वापर'],list.map((u,i)=>[i+1,u.online?'🟢 ऑनलाईन':'⚪ ऑफलाईन',u.name,u.id,u.mobile,u.gp,u.status,u.last||'-']),empty,list.map(u=>({gp:u.gpId,who:`${u.name} (${u.id}) - ${u.gp}`})));
+}
+function planTable(list,empty){
+  return adTable(['अ.क्र.','वर्ष','ग्राम पंचायत','तालुका','अ कामे','ब कामे','एकूण किंमत','मनुष्य दिवस','आवृत्ती','शेवटचा बदल'],list.map((p,i)=>[i+1,p.fy,p.gp,p.taluka,p.a,p.b,p.cost.toLocaleString('en-IN'),p.mandays.toLocaleString('en-IN'),p.version,p.updated]),empty,list.map(p=>({gp:p.gpId,who:p.gp,fy:p.fy})));
+}
+function gpTable(list,empty,clickable){
+  const users=id=>ad.data.users.filter(u=>u.gpId===id);
+  return adTable(['अ.क्र.','ग्राम पंचायत','तालुका','जिल्हा','आराखडा','युजर','मोबाईल'],list.map((g,i)=>[i+1,g.name,g.taluka,g.district,g.done?'✔ तयार':'बाकी',users(g.gpId).map(u=>u.name).join(', ')||'नोंदणी नाही',users(g.gpId).map(u=>u.mobile).join(', ')||'-']),empty,clickable&&list.map(g=>({gp:g.gpId,who:g.name})));
+}
+/* अहवालातील टॅब: [क्रमांक नाव, मथळा, यादी] */
+const TABS={
+  online:['आता ऑनलाईन',d=>userTable(d.users.filter(u=>u.online),'सध्या कोणीही ऑनलाईन नाही')],
+  today:['आज वापरलेले',d=>userTable(d.users.filter(u=>u.today),'आज कोणीही वापरलेले नाही')],
+  week:['७ दिवसांत वापरलेले',d=>userTable(d.users.filter(u=>u.week),'७ दिवसांत कोणीही वापरलेले नाही')],
+  active:['सुरू युजर',d=>userTable(d.users.filter(u=>u.status==='मंजूर'),'सुरू युजर नाहीत')],
+  users:['एकूण नोंदणी',d=>userTable(d.users,'युजर नाहीत')],
+  plans:['तयार आराखडे (या वर्षी)',d=>planTable(d.plans,'अजून एकही आराखडा तयार नाही')],
+  pending:['आराखडा बाकी गावे',d=>gpTable(d.gps.filter(g=>!g.done),'सर्व गावांचे आराखडे तयार आहेत',false)],
+  gps:['एकूण सक्रिय गावे',d=>gpTable(d.gps,'सक्रिय गाव नाही',true)],
+  allPlans:['सर्व वर्षांचे आराखडे',d=>planTable(d.allPlans,'आराखडे नाहीत')]
+};
+function drawAdmin(){
+  const d=ad.data;
+  adRender(`${backBar('<button id="adRefresh" class="plain">रिफ्रेश</button>')}
+  <div class="card"><h2>अ‍ॅडमिन अहवाल - ${esc(d.fy)}</h2><div style="text-align:center">वेळ: ${esc(d.time)}<br>यादी पाहण्यासाठी टॅबवर क्लिक करा.</div></div>
+  <div class="card stats">${Object.keys(TABS).map(k=>`<button data-tab="${k}"><b>${esc(d.counts[k])}</b>${TABS[k][0]} ›</button>`).join('')}</div>`);
+  bindRefresh();
+  $('#admin').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{const k=b.dataset.tab;adPush(()=>drawList(k));});
+}
+function drawList(k){
+  const d=ad.data, html=TABS[k][1](d);
+  adRender(`${backBar('<button id="adRefresh" class="plain">रिफ्रेश</button>')}
+  <div class="card"><h2>${TABS[k][0]}: ${esc(d.counts[k])}</h2><p style="text-align:center">वेळ: ${esc(d.time)}${html.includes('class="pick"')?' | आराखडा पाहण्यासाठी ओळीवर क्लिक करा.':''}</p>${html}</div>`);
+  bindRefresh(); bindRows();
+}
+async function showAdminPlan(gpId,who,state){
+  const a=ad, view=a.view, fy=state.fy;
   const current=()=>ad===a&&a.view===view;
   adRender(`${backBar()}<div class="card narrow">आराखडा लोड होत आहे...</div>`);
   let r;
@@ -224,7 +265,7 @@ async function showAdminPlan(gpId,who,fy){
    <div class="row" style="justify-content:center">${r.years.length>1?r.years.map(y=>`<button class="${y===p.fy?'':'plain'}" data-fy="${esc(y)}">${esc(y)}</button>`).join(''):''}</div>
    <div class="row" style="justify-content:center"><button id="adX">⬇ Excel</button><button id="adP">⬇ PDF</button></div></div>
   ${section('प्रपत्र - अ (वैयक्तीक कामे)',p.a,'लाभार्थी नाव/स्थळ / ठिकाण')}${section('प्रपत्र - ब (सामुहिक कामे)',p.b,'स्थळ / ठिकाण')}`);
-  $('#admin').querySelectorAll('[data-fy]').forEach(b=>b.onclick=()=>showAdminPlan(gpId,who,b.dataset.fy));
+  $('#admin').querySelectorAll('[data-fy]').forEach(b=>b.onclick=()=>{state.fy=b.dataset.fy;adShow();});
   let files=null;
   const get=async kind=>{ files=files||await api('adminFiles',{pin:a.pin,gpId,fy:p.fy}); saveFile(files[kind]); };
   $('#adX').onclick=e=>busy(e.target,()=>get('excel'));
@@ -324,6 +365,50 @@ function showForgot(){
 }
 function signOut(){ token=null; store.set('yd_token',null); S=null; clearInterval(timer); $('#mapBox').classList.add('hide'); showLogin(); }
 
+/* नाव/ठिकाण तुलनेची "किल्ली": श्री/सौ, मोकळी जागा व चिन्हे सोडून.
+   सैल = काना, मात्रा, वेलांटी, उकार, अनुस्वार, जोडाक्षराची खूण दुर्लक्षित; मध्यम = फक्त ऱ्हस्व-दीर्घ फरक दुर्लक्षित */
+var HONORIFICS = ['श्री', 'श्रि', 'श्रीमती', 'श्रीमति', 'श्रीम', 'सौ', 'कु', 'कै', 'मा'];
+function textKey(text, mode) {
+  var s = String(text || '').normalize('NFD').toLowerCase()
+    .replace(/[़​-‍]/g, '')
+    .replace(/[०-९]/g, function (d) { return String(d.charCodeAt(0) - 0x0966); })
+    .split(/[\s.,;:|\\\/()\[\]{}<>'"`~!?@#$%^&*_+=\-।॥॰–—‘’“”]+/)
+    .filter(function (t) { return t && HONORIFICS.indexOf(t) < 0; }).join(' ');
+  /* सन्तोष = संतोष */
+  s = s.replace(/ङ्(?=[क-घ])|ञ्(?=[च-झ])|ण्(?=[ट-ढ])|न्(?=[त-ध])|म्(?=[प-भ])/g, 'ं');
+  if (mode === 'मध्यम') {
+    s = s.replace(/ी/g, 'ि').replace(/ू/g, 'ु').replace(/ई/g, 'इ').replace(/ऊ/g, 'उ');
+  } else {
+    s = s.replace(/[ऀ-ःऺऻा-ॏ॑-ॗॢॣ]/g, '')
+      .replace(/आ/g, 'अ').replace(/ई/g, 'इ').replace(/ऊ/g, 'उ')
+      .replace(/[ऐऍऎ]/g, 'ए').replace(/[औऑऒ]/g, 'ओ');
+  }
+  return s.replace(/ /g, '');
+}
+/* मराठी (देवनागरी) तपासणी */
+function isMarathiName(s) { return /^[ऀ-ॣ॰-ॿ‌‍ .'()\-]+$/.test(s) && /[ऄ-ह]/.test(s); }
+function isMarathiPlace(s) { return !/[A-Za-z]/.test(s) && /[ऄ-ह]/.test(s); }
+/* जुन्या नोंदींत नाव वेगळे नसते: पहिल्या स्वल्पविरामापर्यंत नाव */
+function splitPlace(place, name) {
+  place = String(place || ''); name = String(name || '') || place.split(',')[0].trim();
+  return { name: name, spot: place.indexOf(name) === 0 ? place.slice(name.length).replace(/^[\s,]+/, '') : '' };
+}
+/* काम आधीच दिले आहे का: list मधील तोच प्रपत्र + तेच काम + तेच नाव (अ) / ठिकाण (ब) */
+function findDuplicate(list, section, it, mode) {
+  var who = function (x) { return textKey(section === 'अ' ? splitPlace(x.place, x.name).name : x.place, mode); };
+  var key = who(it);
+  for (var i = 0; i < list.length; i++) {
+    var x = list[i];
+    if (x && (x.workId === it.workId || x.work === it.work) && who(x) === key) return i;
+  }
+  return -1;
+}
+function duplicateText(section, it, where) {
+  var who = section === 'अ' ? '"' + splitPlace(it.place, it.name).name + '" या लाभार्थ्याला "' + it.work + '" हे काम आधीच दिले आहे (' + where + '). दुसरे काम निवडा.'
+    : '"' + it.place + '" या ठिकाणी "' + it.work + '" हे काम आधीच घेतले आहे (' + where + '). ठिकाण बदला किंवा दुसरे काम निवडा.';
+  return who;
+}
+
 /* ---------- आराखडा ---------- */
 const draftKey = () => `yd_draft_${S.master.gp.id}_${S.master.fy}`;
 const copy = o => JSON.parse(JSON.stringify(o));
@@ -335,7 +420,7 @@ function fromServer(d){
 async function loadData(){
   const d=await api('data');
   showDeveloper(d.master.developer);
-  S={user:d.user,master:d.master,plan:d.plan,...fromServer(d),dirty:false};
+  S={user:d.user,master:d.master,plan:d.plan,history:d.history||[],...fromServer(d),dirty:false};
   const dr=store.get(draftKey());
   if(dr&&dr.base===S.base){Object.assign(S,dr,{dirty:true});toast('आधीचा जतन न केलेला मसुदा उघडला आहे.');}
   else if(dr){store.set(draftKey(),null);toast('आराखडा सर्व्हरवर बदलला असल्याने जुना मसुदा काढला.',true);}
@@ -354,7 +439,7 @@ async function refresh(){
   try{
     const d=await api('data'); if(!S)return;
     if(d.master.fy!==S.master.fy||d.master.gp.id!==S.master.gp.id){await loadData();return;}
-    S.master=d.master; S.plan=d.plan; showDeveloper(d.master.developer);
+    S.master=d.master; S.plan=d.plan; S.history=d.history||[]; showDeveloper(d.master.developer);
     if(!S.dirty&&(d.plan?d.plan.version:0)!==S.base){Object.assign(S,fromServer(d));fillSign();}
     Object.values(combos).forEach(c=>c.refresh());
     calc(); drawStatus(); drawTable();
@@ -384,7 +469,8 @@ function showPlan(){
   <div class="card"><h2 id="formTitle"></h2>
    <form id="item" novalidate><div class="grid">
     <div id="cTa"></div><div id="cGp"></div><div id="cType"></div><div id="cWork"></div>
-    <div><label for="place" id="placeLabel"></label><input id="place" maxlength="200"></div>
+    <div id="nameBox">${field('bname','लाभार्थी नाव (मराठीत)','lang="mr" maxlength="100" autocomplete="off" placeholder="उदा. राम शंकर पवार"')}</div>
+    <div><label for="place" id="placeLabel"></label><input id="place" lang="mr" maxlength="90" autocomplete="off"></div>
     ${field('lat','Lat.','inputmode="decimal"')}${field('lng','Long.','inputmode="decimal"')}
     <div id="cUnit"></div>
     ${field('qty','संख्या / हे.आर','type="number" min="0" step="any" inputmode="decimal"')}
@@ -454,7 +540,8 @@ function resetItem(){
   combos.gp.set(S.master.gp.name);
   if(S.master.agencies.length===1) combos.agency.set(S.master.agencies[0]);
   $('#formTitle').textContent=section==='a'?'प्रस्तावित नविन वैयक्तीक कामे (प्रपत्र - अ)':'प्रस्तावित नविन सामुहिक कामे (प्रपत्र - ब)';
-  $('#placeLabel').textContent=section==='a'?'लाभार्थी नाव/स्थळ / ठिकाण':'स्थळ / ठिकाण';
+  $('#nameBox').classList.toggle('hide',section!=='a');
+  $('#placeLabel').textContent=section==='a'?'स्थळ / ठिकाण (ऐच्छिक)':'स्थळ / ठिकाण (मराठीत)';
   $('#add').textContent='+ काम यादीत जोडा'; $('#gpsInfo').textContent=''; $('#how').textContent='';
   document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.s===section));
 }
@@ -533,13 +620,22 @@ $('#mapCancel').onclick=()=>$('#mapBox').classList.add('hide');
 /* ---------- यादी ---------- */
 function addItem(){
   const r=amounts(combos.work.value,$('#qty').value);
-  const lat=$('#lat').value.trim(), lng=$('#lng').value.trim(), place=$('#place').value.trim(), qty=$('#qty').value;
+  const lat=$('#lat').value.trim(), lng=$('#lng').value.trim(), qty=$('#qty').value;
+  const isA=section==='a', name=isA?$('#bname').value.trim():'', spot=isA?$('#place').value.trim():'';
+  const place=isA?(spot?`${name}, ${spot}`:name):$('#place').value.trim();
   const err = !combos.ta.value?'तांत्रीक अधिकारी निवडा.' : !combos.gp.value?'ग्राम पंचायत निवडा.' : !r?'प्रस्तावित काम निवडा.' :
-    !place?$('#placeLabel').textContent+' भरा.' : !lat||!(Math.abs(lat)<=90)?'योग्य Lat. भरा.' : !lng||!(Math.abs(lng)<=180)?'योग्य Long. भरा.' :
+    isA&&(!isMarathiName(name)||!textKey(name))?'लाभार्थीचे नाव फक्त मराठीत भरा (मराठी कीबोर्ड वापरा).' :
+    !isA&&!isMarathiPlace(place)?'स्थळ / ठिकाण मराठीत भरा.' : !lat||!(Math.abs(lat)<=90)?'योग्य Lat. भरा.' : !lng||!(Math.abs(lng)<=180)?'योग्य Long. भरा.' :
     !r.w.units.includes(combos.unit.value)?'एकक निवडा.' : !(qty>0)?'संख्या / हे.आर भरा.' :
     ['नग','संख्या'].includes(combos.unit.value)&&qty%1!==0?combos.unit.value+' पूर्ण अंकात भरा.' : !combos.agency.value?'कार्यान्वयीन यंत्रणा निवडा.' : !(S.master.wage>0)?'मजुरी दर उपलब्ध नाही.' : '';
   if(err) return toast(err,true);
-  const it={ta:combos.ta.value,gp:combos.gp.value,type:r.w.type,work:r.w.name,workId:r.w.id,place,lat,lng,qty,unit:combos.unit.value,agency:combos.agency.value,cost:r.cost,mandays:r.mandays};
+  const it={name,spot,ta:combos.ta.value,gp:combos.gp.value,type:r.w.type,work:r.w.name,workId:r.w.id,place,lat,lng,qty,unit:combos.unit.value,agency:combos.agency.value,cost:r.cost,mandays:r.mandays};
+  /* दुहेरी काम तपासणी (दुरुस्त होत असलेली ओळ वगळून) */
+  const code=isA?'अ':'ब', mode=S.master.nameMatch;
+  const j=findDuplicate(S[section].map((x,i)=>i===editing?null:x),code,it,mode);
+  if(j>=0) return toast(duplicateText(code,it,'ओळ '+(j+1)),true);
+  const past=S.history.filter(h=>h.section===code), k=S.master.allYears?findDuplicate(past,code,it,mode):-1;
+  if(k>=0) return toast(duplicateText(code,it,'वर्ष '+past[k].fy),true);
   if(editing>=0) S[section][editing]=it; else S[section].push(it);
   const keep={ta:it.ta,agency:it.agency};
   resetItem(); combos.ta.set(keep.ta); combos.agency.set(keep.agency);
@@ -549,7 +645,9 @@ function editItem(i){
   resetItem(); editing=i; const it=S[section][i];
   combos.ta.set(it.ta); combos.type.set(it.type); combos.work.set(it.workId); combos.agency.set(it.agency);
   const w=S.master.works.find(x=>x.id===it.workId); combos.unit.set(it.unit||(w?w.units[0]:''));
-  ['place','lat','lng','qty'].forEach(k=>$('#'+k).value=it[k]);
+  ['lat','lng','qty'].forEach(k=>$('#'+k).value=it[k]);
+  if(section==='a'){const p=it.name?it:splitPlace(it.place,'');$('#bname').value=p.name;$('#place').value=p.spot||'';}
+  else $('#place').value=it.place;
   $('#add').textContent=`✔ ओळ ${i+1} अद्ययावत करा`; calc(); $('#item').scrollIntoView({behavior:'smooth'});
 }
 function drawTable(){
