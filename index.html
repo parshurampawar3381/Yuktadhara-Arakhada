@@ -46,6 +46,12 @@ tr.bad td{background:#fff3b0}
 #mapBox{position:fixed;inset:0;z-index:60;background:#fff;display:flex;flex-direction:column}
 #map{flex:1}#mapBar{padding:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid #000}
 .hide{display:none!important}
+#logo{width:64px;height:64px;border:1px solid #000;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+#admin{position:fixed;inset:0;z-index:70;background:#f4f4f4;overflow:auto;padding:12px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.stats div{border:1px solid #000;background:var(--soft);padding:10px;text-align:center}.stats b{display:block;font-size:30px}
+#admin table{min-width:700px}#admin td{height:auto}
+footer{text-align:center;font-weight:bold;font-size:16px;padding:12px;border-top:1px solid #000;background:var(--soft);overflow-wrap:anywhere}
 #install{position:fixed;inset:0;z-index:80;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;overflow:auto}
 #install img{width:110px;height:110px;border:1px solid #000}
 #install button{width:min(100%,320px);font-size:22px}
@@ -54,10 +60,13 @@ a.link{color:var(--accent);cursor:pointer;text-decoration:underline}
 </head>
 <body>
 <header>
+  <img id="logo" src="icon-192.png" alt="VGPP लोगो">
   <h1>विकसित भारत - रोजगार व आजीविका हमी मिशन (ग्रामिण)</h1>
   <div>युक्तधारा - विकसित ग्राम पंचायत प्लॅनिंग (VGPP) आराखडा</div>
 </header>
 <main id="app"></main>
+<footer id="dev" class="hide"></footer>
+<div id="admin" class="hide" role="dialog" aria-label="अ‍ॅडमिन अहवाल"></div>
 
 <div id="mapBox" class="hide" role="dialog" aria-label="नकाशा">
   <div id="map"></div>
@@ -140,6 +149,41 @@ async function busy(btn, fn){
   finally{ btn.disabled=false; btn.textContent=old; }
 }
 
+/* डेव्हलपर माहिती (अ‍ॅडमिनच्या Settings शीटमधून) */
+function showDeveloper(text){
+  $('#dev').textContent=text||''; $('#dev').classList.toggle('hide',!text); store.set('yd_dev',text||null);
+}
+showDeveloper(store.get('yd_dev'));
+
+/* ---------- अ‍ॅडमिन अहवाल (लोगोवर ७ वेळा क्लिक) ---------- */
+let taps=0, tapTimer=null;
+$('#logo').onclick=()=>{
+  clearTimeout(tapTimer); tapTimer=setTimeout(()=>taps=0,2000);
+  if(++taps>=7){taps=0;openAdmin();}
+};
+function openAdmin(){
+  const box=$('#admin'); let pin='';
+  const close=()=>{pin='';box.innerHTML='';box.classList.add('hide');};
+  box.classList.remove('hide');
+  box.innerHTML=`<div class="card narrow"><h2>अ‍ॅडमिन अहवाल</h2><form id="pinForm">${field('pin','अ‍ॅडमिन PIN','type="password" required autocomplete="off"')}
+    <div class="row"><button>अहवाल पहा</button><button type="button" class="plain" id="adClose">बंद</button></div></form></div>`;
+  $('#adClose').onclick=close;
+  const load=async()=>{const d=await api('adminStats',{pin});if(pin)drawAdmin(d,load,close);};
+  $('#pinForm').onsubmit=e=>{e.preventDefault();pin=$('#pin').value;busy(e.submitter,load);};
+  $('#pin').focus();
+}
+function drawAdmin(d,load,close){
+  const c=d.counts;
+  const tile=(t,v)=>`<div><b>${esc(v)}</b>${t}</div>`;
+  const table=(heads,rows,empty)=>`<div class="scroll"><table><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.length?rows.map(r=>`<tr>${r.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${heads.length}">${empty}</td></tr>`}</tbody></table></div>`;
+  $('#admin').innerHTML=`<div class="card"><h2>अ‍ॅडमिन अहवाल - ${esc(d.fy)}</h2><div class="row" style="justify-content:center"><span>वेळ: ${esc(d.time)}</span><button id="adRefresh">रिफ्रेश</button><button class="plain" id="adClose">बंद</button></div></div>
+  <div class="card stats">${tile('आता ऑनलाईन',c.online)}${tile('आज वापरलेले',c.today)}${tile('७ दिवसांत वापरलेले',c.week)}${tile('सुरू युजर',c.active)}${tile('एकूण नोंदणी',c.users)}${tile('तयार आराखडे (या वर्षी)',c.plans)}${tile('आराखडा बाकी गावे',c.pending)}${tile('एकूण सक्रिय गावे',c.gps)}${tile('सर्व वर्षांचे आराखडे',c.allPlans)}</div>
+  <div class="card"><h2>आराखडा तयार असलेली गावे</h2>${table(['अ.क्र.','ग्राम पंचायत','तालुका','अ कामे','ब कामे','एकूण किंमत','मनुष्य दिवस','आवृत्ती','शेवटचा बदल'],d.plans.map((p,i)=>[i+1,p.gp,p.taluka,p.a,p.b,p.cost.toLocaleString('en-IN'),p.mandays.toLocaleString('en-IN'),p.version,p.updated]),'अजून एकही आराखडा तयार नाही')}</div>
+  <div class="card"><h2>युजर</h2>${table(['स्थिती','नाव','User ID','मोबाईल','ग्राम पंचायत','खाते','शेवटचा वापर'],d.users.map(u=>[u.online?'🟢 ऑनलाईन':'⚪ ऑफलाईन',u.name,u.id,u.mobile,u.gp,u.status,u.last||'-']),'युजर नाहीत')}</div>`;
+  $('#adClose').onclick=close;
+  $('#adRefresh').onclick=e=>busy(e.target,load);
+}
+
 /* ---------- शोधता येणारा dropdown ---------- */
 function combo(host, label, getOptions, onChange){
   const id='c'+Math.random().toString(36).slice(2);
@@ -194,7 +238,7 @@ async function showRegister(){
   try{pub=await api('publicData');}catch(e){toast(e.message,true);return showLogin();}
   if(!pub.registrationOpen){toast('नोंदणी सध्या बंद आहे.',true);return showLogin();}
   app.innerHTML=`<div class="card narrow"><h2>अधिकृत युजर नोंदणी</h2>
-  <div class="note">एका ग्राम पंचायतीसाठी कमाल २ युजर. अ‍ॅडमिन मंजुरीनंतरच लॉगिन करता येईल.</div>
+  <div class="note">एका ग्राम पंचायतीसाठी कमाल २ युजर.${pub.autoApprove?'':' अ‍ॅडमिन मंजुरीनंतरच लॉगिन करता येईल.'}</div>
   <form id="f" class="grid" style="grid-template-columns:1fr">
   <div id="rgp"></div>
   ${field('name','पूर्ण नाव','required')}
@@ -243,6 +287,7 @@ function fromServer(d){
 }
 async function loadData(){
   const d=await api('data');
+  showDeveloper(d.master.developer);
   S={user:d.user,master:d.master,plan:d.plan,...fromServer(d),dirty:false};
   const dr=store.get(draftKey());
   if(dr&&dr.base===S.base){Object.assign(S,dr,{dirty:true});toast('आधीचा जतन न केलेला मसुदा उघडला आहे.');}
@@ -262,7 +307,7 @@ async function refresh(){
   try{
     const d=await api('data'); if(!S)return;
     if(d.master.fy!==S.master.fy||d.master.gp.id!==S.master.gp.id){await loadData();return;}
-    S.master=d.master; S.plan=d.plan;
+    S.master=d.master; S.plan=d.plan; showDeveloper(d.master.developer);
     if(!S.dirty&&(d.plan?d.plan.version:0)!==S.base){Object.assign(S,fromServer(d));fillSign();}
     Object.values(combos).forEach(c=>c.refresh());
     calc(); drawStatus(); drawTable();
@@ -491,18 +536,20 @@ async function save(){
   if(!confirm(`प्रपत्र अ: ${S.a.length} कामे, प्रपत्र ब: ${S.b.length} कामे. जतन करायचे?`)) return;
   const key=draftKey();
   const r=await api('savePlan',{fy:S.master.fy,baseVersion:S.base,a:S.a,b:S.b,sign:S.sign});
-  store.set(key,null); cached=r.files?{version:r.version,gp:S.master.gp.id,files:r.files}:null;
+  store.set(key,null); cached=r.files?{version:r.version,gp:S.master.gp.id,dev:S.master.developer,files:r.files}:null;
   await loadData();
   toast(r.fileError||'आराखडा जतन झाला. आता Excel / PDF डाउनलोड करा.',!!r.fileError);
 }
 async function download(kind){
-  if(!cached||cached.version!==S.base||cached.gp!==S.master.gp.id) cached={version:S.base,gp:S.master.gp.id,files:await api('getFiles')};
+  const dev=S.master.developer;
+  if(!cached||cached.version!==S.base||cached.gp!==S.master.gp.id||cached.dev!==dev) cached={version:S.base,gp:S.master.gp.id,dev,files:await api('getFiles')};
   saveFile(cached.files[kind]);
 }
 window.addEventListener('beforeunload',e=>{ if(S&&S.dirty) e.preventDefault(); });
 
 if(token){ app.innerHTML='<div class="card narrow">लोड होत आहे...</div>'; loadData().catch(e=>{toast(e.message,true); if(e.code!=='AUTH')showLogin();}); }
 else showLogin();
+if(API_URL.startsWith('https://')) api('publicData').then(d=>showDeveloper(d.developer)).catch(()=>{});
 </script>
 </body>
 </html>
