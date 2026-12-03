@@ -316,7 +316,7 @@ function combo(host, label, getOptions, onChange, locked){
     ul.classList.remove('hide'); input.setAttribute('aria-expanded','true');
   }
   function pick(o){ value=o.value; input.value=o.label; close(); onChange&&onChange(value); }
-  const sync=()=>{const l=!!isLock(); input.readOnly=l||isMob(); input.classList.toggle('lock',l); input.placeholder=l?'काम निवडल्यावर आपोआप':'शोधा / निवडा ▾';};
+  const sync=()=>{const l=!!isLock(); input.readOnly=l||isMob(); input.classList.toggle('lock',l); input.placeholder=l?'आपोआप भरले जाते':'शोधा / निवडा ▾';};
   addEventListener('resize',sync);
   const mob=()=>{ if(!isMob()) return false; input.blur(); openSheet(label,getOptions,value,pick); return true; };
   const isLock=()=>locked&&locked();
@@ -525,7 +525,7 @@ function showPlan(){
 
   const m=()=>S.master;
   combos={
-    ta:combo($('#cTa'),'तांत्रीक अधिकारी नाव',()=>opts(m().tas)),
+    ta:combo($('#cTa'),'तांत्रीक अधिकारी नाव',()=>opts(m().tas),null,()=>!!m().taLocked),
     gp:combo($('#cGp'),'ग्राम पंचायत नाव',()=>opts([m().gp.name])),
     type:combo($('#cType'),'कामाचा प्रकार',()=>opts(m().types.filter(t=>sectionWorks().some(w=>w.type===t))),()=>{combos.work.set('');combos.unit.set('');calc();}),
     work:combo($('#cWork'),'प्रस्तावित कामांचे नाव',()=>sectionWorks().filter(w=>(!combos.type.value||w.type===combos.type.value)&&m().types.includes(w.type)).map(w=>({value:w.id,label:w.name})),id=>{
@@ -572,6 +572,7 @@ function resetItem(){
   editing=-1; $('#item').reset();
   Object.values(combos).forEach(c=>c.set(''));
   combos.gp.set(S.master.gp.name);
+  if(S.master.taLocked) combos.ta.set(S.master.tas[0]);
   if(S.master.agencies.length===1) combos.agency.set(S.master.agencies[0]);
   $('#formTitle').textContent=section==='a'?'प्रस्तावित नविन वैयक्तीक कामे (प्रपत्र - अ)':'प्रस्तावित नविन सामुहिक कामे (प्रपत्र - ब)';
   $('#nameBox').classList.toggle('hide',section!=='a');
@@ -745,7 +746,7 @@ function addItem(){
 }
 function editItem(i){
   resetItem(); editing=i; const it=S[section][i];
-  combos.ta.set(it.ta); combos.type.set(it.type); combos.work.set(it.workId); combos.agency.set(it.agency);
+  combos.ta.set(S.master.taLocked?S.master.tas[0]:it.ta); combos.type.set(it.type); combos.work.set(it.workId); combos.agency.set(it.agency);
   const w=S.master.works.find(x=>x.id===it.workId); combos.unit.set(it.unit||(w?w.units[0]:''));
   ['lat','lng','qty'].forEach(k=>$('#'+k).value=it[k]);
   if(section==='a'){const p=it.name?it:splitPlace(it.place,'');$('#bname').value=p.name;$('#place').value=p.spot||'';}
