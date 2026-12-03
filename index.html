@@ -31,7 +31,9 @@ button.plain{background:#fff}button:disabled{opacity:.5;cursor:wait}
 .combo{position:relative}
 .combo ul{position:absolute;z-index:30;left:0;right:0;max-height:230px;overflow:auto;margin:0;padding:0;list-style:none;background:#fff;border:1px solid #000}
 .combo li{padding:8px;border-bottom:1px solid #ddd;cursor:pointer}.combo li:hover,.combo li.on{background:var(--soft)}
-.tabs button{background:#fff}.tabs button.on{background:var(--head)}
+.tabs button,.loctabs button{background:#fff}.tabs button.on,.loctabs button.on{background:var(--head)}
+.ok{background:#e3f5e1;border:1px solid #000;padding:8px;margin-bottom:10px}
+h3{margin:14px 0 4px;font-size:19px}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;min-width:1100px;background:#fff;font-family:Calibri,'Tiro Devanagari Marathi',sans-serif;font-size:14px}
 th,td{border:1px solid #000;padding:6px;vertical-align:middle}
@@ -466,20 +468,23 @@ function showPlan(){
     <button class="plain" id="out" style="float:right">लॉगआउट</button></div>
   <div id="status"></div>
   <div class="row tabs" style="margin:0 0 10px"><button data-s="a">प्रपत्र - अ (वैयक्तीक कामे)</button><button data-s="b">प्रपत्र - ब (सामुहिक कामे)</button></div>
-  <div class="card"><h2 id="formTitle"></h2>
+  <div class="card"><h2 id="formTitle"></h2><div id="addMsg"></div>
    <form id="item" novalidate><div class="grid">
-    <div id="cTa"></div><div id="cGp"></div><div id="cType"></div><div id="cWork"></div>
-    <div id="nameBox">${field('bname','लाभार्थी नाव (मराठीत)','lang="mr" maxlength="100" autocomplete="off" placeholder="उदा. राम शंकर पवार"')}</div>
+    <div id="cGp"></div><div id="cTa"></div><div id="cType"></div><div id="cWork"></div>
     <div><label for="place" id="placeLabel"></label><input id="place" lang="mr" maxlength="90" autocomplete="off"></div>
-    ${field('lat','Lat.','inputmode="decimal"')}${field('lng','Long.','inputmode="decimal"')}
-    <div id="cUnit"></div>
+    <div id="cAg"></div><div id="cUnit"></div>
     ${field('qty','संख्या / हे.आर','type="number" min="0" step="any" inputmode="decimal"')}
-    <div id="cAg"></div>
+    <div id="nameBox">${field('bname','लाभार्थी नाव (मराठीत)','lang="mr" maxlength="100" autocomplete="off" placeholder="उदा. राम शंकर पवार"')}</div>
     ${field('cost','अंदाजीत किमंत (आपोआप)','readonly')}${field('md','मनुष्य दिवस (आपोआप)','readonly')}
    </div>
    <p id="how" aria-live="polite"></p>
-   <div class="row"><button type="button" class="plain" id="gps">📍 माझे लोकेशन</button><button type="button" class="plain" id="pickMap">🗺️ नकाशावर निवडा</button><span id="gpsInfo"></span></div>
-   <div class="row"><button id="add"></button><button type="button" class="plain" id="clear">रिकामे करा</button></div>
+   <h3>Lat. / Long. कसे भरायचे?</h3>
+   <div class="row loctabs"><button type="button" data-m="cur">📍 करंट लोकेशन</button><button type="button" data-m="map">🗺️ नकाशावर निवडा</button><button type="button" data-m="man">✏️ स्वतः भरा</button></div>
+   <div class="grid" style="margin-top:8px">
+    ${field('lat','Lat.','readonly inputmode="decimal" autocomplete="off" placeholder="वरील तीन पर्यायांपैकी एक निवडा"')}${field('lng','Long.','readonly inputmode="decimal" autocomplete="off" placeholder="वरील तीन पर्यायांपैकी एक निवडा"')}
+   </div>
+   <div class="row"><span id="gpsInfo"></span><button type="button" class="plain hide" id="viewMap">🗺️ नकाशावर पहा</button></div>
+   <div class="row"><button id="add"></button></div>
    </form></div>
   <div class="card"><div class="title" id="title"></div><div class="scroll" id="table"></div></div>
   <div class="card"><h2>स्वाक्षरीसाठी नावे (ऐच्छिक)</h2><div class="grid">
@@ -500,9 +505,7 @@ function showPlan(){
   $('#out').onclick=()=>{api('logout').catch(()=>{});signOut();};
   document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{section=b.dataset.s;resetItem();drawTable();});
   $('#qty').oninput=calc;
-  $('#gps').onclick=()=>locate(true);
-  $('#pickMap').onclick=openMap;
-  $('#clear').onclick=resetItem;
+  bindLocation();
   $('#item').onsubmit=e=>{e.preventDefault();addItem();};
   ['grs','mobile','officer','sarpanch'].forEach(k=>$('#'+k).oninput=e=>{S.sign[k]=e.target.value;changed();});
   $('#save').onclick=e=>busy(e.target,save);
@@ -541,46 +544,106 @@ function resetItem(){
   if(S.master.agencies.length===1) combos.agency.set(S.master.agencies[0]);
   $('#formTitle').textContent=section==='a'?'प्रस्तावित नविन वैयक्तीक कामे (प्रपत्र - अ)':'प्रस्तावित नविन सामुहिक कामे (प्रपत्र - ब)';
   $('#nameBox').classList.toggle('hide',section!=='a');
-  $('#placeLabel').textContent=section==='a'?'स्थळ / ठिकाण (ऐच्छिक)':'स्थळ / ठिकाण (मराठीत)';
-  $('#add').textContent='+ काम यादीत जोडा'; $('#gpsInfo').textContent=''; $('#how').textContent='';
+  $('#placeLabel').textContent='स्थळ / ठिकाण (मराठीत)';
+  $('#add').textContent='+ काम यादीत जोडा'; $('#gpsInfo').textContent=''; $('#how').textContent=''; $('#addMsg').innerHTML='';
+  setMode('');
   document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.s===section));
 }
 
 /* ---------- लोकेशन ---------- */
-function position(){
+/* Lat./Long. फक्त खालील ३ पर्यायांतूनच भरतात; आपोआप कधीही भरत नाहीत */
+let locMode='';
+function position(ms){
   return new Promise((ok,no)=>{
     if(!navigator.geolocation) return no(new Error('या उपकरणावर लोकेशन उपलब्ध नाही.'));
-    navigator.geolocation.getCurrentPosition(ok,e=>no(new Error(e.code===1?'लोकेशन परवानगी द्या (browser settings).':'लोकेशन मिळाले नाही. GPS सुरू करून पुन्हा प्रयत्न करा.')),{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+    navigator.geolocation.getCurrentPosition(ok,e=>no(new Error(e.code===1?'लोकेशन परवानगी द्या (browser settings).':'लोकेशन मिळाले नाही. GPS सुरू करून पुन्हा प्रयत्न करा.')),{enableHighAccuracy:true,timeout:ms||15000,maximumAge:0});
   });
 }
 function setLL(lat,lng){ $('#lat').value=(+lat).toFixed(6); $('#lng').value=(+lng).toFixed(6); }
-async function locate(force){
-  if(!$('#lat'))return;
-  $('#gpsInfo').textContent='लोकेशन शोधत आहे...';
-  const before=$('#lat').value+'|'+$('#lng').value;
-  try{
-    const p=await position(); if(!$('#lat'))return;
-    if(!force&&before!==$('#lat').value+'|'+$('#lng').value) return;
-    setLL(p.coords.latitude,p.coords.longitude);
-    $('#gpsInfo').textContent=`अचूकता सुमारे ${Math.round(p.coords.accuracy)} मीटर`;
-  }catch(e){ if($('#gpsInfo'))$('#gpsInfo').textContent=e.message; }
+const digits=s=>s.replace(/[०-९]/g,d=>'0123456789'[d.charCodeAt(0)-0x966]);
+function readLL(){
+  const la=parseFloat($('#lat').value), lo=parseFloat($('#lng').value);
+  return isFinite(la)&&isFinite(lo)&&!checkLL($('#lat').value.trim(),$('#lng').value.trim())?{lat:la,lng:lo}:null;
 }
-/* नवीन काम भरण्यास सुरुवात होताच लोकेशन आपोआप */
-document.addEventListener('focusin',e=>{ if(e.target.closest('#item')&&editing<0&&!$('#lat').value&&!$('#lng').value&&!['lat','lng'].includes(e.target.id)&&!$('#item').dataset.loc){ $('#item').dataset.loc=1; locate(false).finally(()=>{if($('#item'))delete $('#item').dataset.loc;}); }});
+function checkLL(a,o){
+  const re=/^-?\d{1,3}(\.\d+)?$/;
+  if(!a) return 'Lat. भरा.'; if(!re.test(a)) return 'Lat. फक्त अंकात भरा (उदा. 17.680500).';
+  if(!o) return 'Long. भरा.'; if(!re.test(o)) return 'Long. फक्त अंकात भरा (उदा. 74.018300).';
+  if(+a<6||+a>38) return 'Lat. चुकीचा आहे. भारतात तो 6 ते 38 दरम्यान असतो.';
+  if(+o<68||+o>98) return 'Long. चुकीचा आहे. भारतात तो 68 ते 98 दरम्यान असतो.';
+  return '';
+}
+function setMode(m){
+  locMode=m;
+  document.querySelectorAll('.loctabs button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+  ['lat','lng'].forEach(id=>{const e=$('#'+id); e.readOnly=m!=='man'; e.placeholder=m==='man'?'फक्त अंक, उदा. '+(id==='lat'?'17.680500':'74.018300'):'वरील तीन पर्यायांपैकी एक निवडा';});
+  $('#viewMap').classList.toggle('hide',m!=='man');
+}
+function bindLocation(){
+  document.querySelectorAll('.loctabs button').forEach(b=>b.onclick=()=>{
+    const m=b.dataset.m; setMode(m);
+    if(m==='cur') openMap('cur');
+    else if(m==='map') openMap('pick',readLL());
+    else {$('#gpsInfo').textContent='Lat. व Long. स्वतः भरा (फक्त अंक).'; $('#lat').focus();}
+  });
+  /* अंक नसलेले अक्षर लगेच काढतो व संदेश देतो */
+  [['lat','Lat.'],['lng','Long.']].forEach(([id,label])=>{
+    const el=$('#'+id);
+    el.addEventListener('input',()=>{
+      const bad=/[^0-9.\-०-९]/.test(el.value); let seen=false;
+      const clean=digits(el.value).replace(/[^0-9.\-]/g,'').replace(/(?!^)-/g,'').replace(/\./g,()=>seen?'':(seen=true,'.'));
+      if(clean!==el.value) el.value=clean;
+      if(bad) toast(label+' मध्ये फक्त अंक भरा. अक्षरे चालणार नाहीत.',true);
+    });
+    el.addEventListener('blur',()=>{ if(locMode==='man'&&$('#lat').value&&$('#lng').value){const e=checkLL($('#lat').value.trim(),$('#lng').value.trim()); if(e)toast(e,true);} });
+    /* भरलेल्या बॉक्सवर क्लिक केल्यास नकाशावर ते ठिकाण दिसते */
+    el.addEventListener('click',()=>{
+      if(locMode==='man') return;
+      const p=readLL();
+      if(p) openMap(locMode==='map'?'pick':'view',p);
+      else toast('आधी वरील तीन पर्यायांपैकी एक निवडून Lat./Long. भरा.',true);
+    });
+  });
+  $('#viewMap').onclick=()=>{ const p=readLL(); if(p) openMap('view',p); else toast(checkLL($('#lat').value.trim(),$('#lng').value.trim())||'Lat./Long. भरा.',true); };
+}
 
 function loadTag(tag,attrs){return new Promise((ok,no)=>{const el=Object.assign(document.createElement(tag),attrs);el.onload=ok;el.onerror=()=>{el.remove();no(new Error('नकाशा लोड झाला नाही.'));};document.head.appendChild(el);});}
-let picked=null, gmap=null, gmarker=null, lmap=null, lmarker=null, gFailed=false;
+let picked=null, gmap=null, gmarker=null, lmap=null, lmarker=null, gFailed=false, mapMode='view', mapAcc=null;
 window.gm_authFailure=()=>{gFailed=true;gmap=null;toast('Google Map key चालत नाही. नकाशा बंद करून पुन्हा उघडा; पर्यायी नकाशा दिसेल.',true);};
+function mapText(){
+  if(!picked) return 'नकाशावर कामाच्या ठिकाणी क्लिक करा.';
+  const t=`Lat: ${picked.lat.toFixed(6)}  Long: ${picked.lng.toFixed(6)}`;
+  return mapMode==='cur'?`तुमचे चालू लोकेशन: ${t}${mapAcc?` (अचूकता सुमारे ${Math.round(mapAcc)} मी)`:''}. हेच लोकेशन घ्यायचे का?`:
+    mapMode==='pick'?`निवडलेले: ${t}. बरोबर असल्यास "हे ठिकाण निवडा" दाबा.`:t;
+}
 function mark(lat,lng){
-  picked={lat,lng}; $('#mapText').textContent=`Lat: ${lat.toFixed(6)}  Long: ${lng.toFixed(6)}`;
+  picked={lat,lng}; $('#mapText').textContent=mapText(); $('#mapOk').disabled=false;
   if(gmap&&!gFailed){gmarker.setPosition({lat,lng});gmarker.setVisible(true);}
   else if(lmap){lmarker.setLatLng([lat,lng]).addTo(lmap);}
 }
-async function openMap(){
-  let lat=parseFloat($('#lat').value), lng=parseFloat($('#lng').value);
-  const have=isFinite(lat)&&isFinite(lng);
-  if(!have){ try{const p=await position();lat=p.coords.latitude;lng=p.coords.longitude;}catch(e){toast(e.message,true);lat=17.6805;lng=74.0183;} }
-  $('#mapBox').classList.remove('hide'); picked=null; $('#mapText').textContent='नकाशावर कामाच्या ठिकाणी क्लिक करा';
+function hideMarker(){
+  if(gmap&&!gFailed&&gmarker) gmarker.setVisible(false);
+  if(lmap&&lmarker&&lmap.hasLayer(lmarker)) lmap.removeLayer(lmarker);
+}
+/* mode: cur = चालू लोकेशन दाखवून खात्री; pick = हवे ते ठिकाण निवडा; view = फक्त पाहणे */
+async function openMap(mode,start){
+  let lat,lng,zoom=18;
+  mapAcc=null;
+  if(mode==='cur'){
+    toast('तुमचे चालू लोकेशन शोधत आहे...');
+    try{const p=await position(15000);lat=p.coords.latitude;lng=p.coords.longitude;mapAcc=p.coords.accuracy;}
+    catch(e){return toast(e.message,true);}
+  } else if(start){lat=start.lat;lng=start.lng;}
+  else {
+    try{const p=await position(6000);lat=p.coords.latitude;lng=p.coords.longitude;}catch(e){lat=17.6805;lng=74.0183;zoom=15;}
+  }
+  mapMode=mode; picked=null;
+  $('#mapBox').classList.remove('hide');
+  $('#mapOk').classList.toggle('hide',mode==='view'); $('#mapOk').disabled=true;
+  $('#mapOk').textContent=mode==='cur'?'✔ होय, हेच घ्या':'✔ हे ठिकाण निवडा';
+  $('#mapCancel').textContent=mode==='view'?'बंद करा':'रद्द करा';
+  $('#mapText').textContent=mapText();
+  const has=mode==='cur'||!!start, drag=mode==='pick', onClick=ll=>{if(mapMode==='pick')mark(ll.lat,ll.lng);};
   try{
     const key=S.master.mapsKey;
     if(key&&!gFailed){
@@ -589,11 +652,12 @@ async function openMap(){
       }
       if(!gmap){
         $('#map').innerHTML=''; lmap=null;
-        gmap=new google.maps.Map($('#map'),{center:{lat,lng},zoom:17,mapTypeId:'hybrid',streetViewControl:false});
-        gmarker=new google.maps.Marker({map:gmap,draggable:true,visible:false});
-        gmap.addListener('click',e=>mark(e.latLng.lat(),e.latLng.lng()));
-        gmarker.addListener('dragend',e=>mark(e.latLng.lat(),e.latLng.lng()));
-      } else {gmap.setCenter({lat,lng});}
+        gmap=new google.maps.Map($('#map'),{center:{lat,lng},zoom,mapTypeId:'hybrid',streetViewControl:false});
+        gmarker=new google.maps.Marker({map:gmap,visible:false});
+        gmap.addListener('click',e=>onClick({lat:e.latLng.lat(),lng:e.latLng.lng()}));
+        gmarker.addListener('dragend',e=>onClick({lat:e.latLng.lat(),lng:e.latLng.lng()}));
+      } else {gmap.setCenter({lat,lng});gmap.setZoom(zoom);}
+      gmarker.setDraggable(drag);
     } else {
       if(!window.L){
         await loadTag('link',{rel:'stylesheet',href:'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'});
@@ -602,32 +666,39 @@ async function openMap(){
       if(!lmap){
         $('#map').innerHTML=''; gmap=null;
         const el=document.createElement('div'); el.style.height='100%'; $('#map').appendChild(el);
-        lmap=L.map(el).setView([lat,lng],17);
+        lmap=L.map(el).setView([lat,lng],zoom);
         const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery © Esri'}).addTo(lmap);
         const street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'});
         L.control.layers({'सॅटेलाईट':sat,'रस्ते':street}).addTo(lmap);
         lmarker=L.marker([lat,lng],{draggable:true});
-        lmap.on('click',e=>{const p=e.latlng.wrap();mark(p.lat,p.lng);});
-        lmarker.on('dragend',()=>{const p=lmarker.getLatLng().wrap();mark(p.lat,p.lng);});
-      } else {lmap.invalidateSize();lmap.setView([lat,lng],17);}
+        lmap.on('click',e=>{const p=e.latlng.wrap();onClick(p);});
+        lmarker.on('dragend',()=>{const p=lmarker.getLatLng().wrap();onClick(p);});
+      } else {lmap.invalidateSize();lmap.setView([lat,lng],zoom);}
+      lmarker.dragging[drag?'enable':'disable']();
     }
-    mark(lat,lng);
+    hideMarker();
+    if(has) mark(lat,lng);
   }catch(e){toast(e.message,true);$('#mapBox').classList.add('hide');}
 }
-$('#mapOk').onclick=()=>{ if(picked){setLL(picked.lat,picked.lng);$('#gpsInfo').textContent='नकाशावरून निवडले';} $('#mapBox').classList.add('hide'); };
+$('#mapOk').onclick=()=>{
+  if(picked){ setLL(picked.lat,picked.lng); $('#gpsInfo').textContent=mapMode==='cur'?'चालू लोकेशन घेतले'+(mapAcc?` (अचूकता सुमारे ${Math.round(mapAcc)} मी)`:''):'नकाशावरून निवडले'; }
+  $('#mapBox').classList.add('hide');
+};
 $('#mapCancel').onclick=()=>$('#mapBox').classList.add('hide');
 
 /* ---------- यादी ---------- */
 function addItem(){
   const r=amounts(combos.work.value,$('#qty').value);
   const lat=$('#lat').value.trim(), lng=$('#lng').value.trim(), qty=$('#qty').value;
-  const isA=section==='a', name=isA?$('#bname').value.trim():'', spot=isA?$('#place').value.trim():'';
-  const place=isA?(spot?`${name}, ${spot}`:name):$('#place').value.trim();
-  const err = !combos.ta.value?'तांत्रीक अधिकारी निवडा.' : !combos.gp.value?'ग्राम पंचायत निवडा.' : !r?'प्रस्तावित काम निवडा.' :
-    isA&&(!isMarathiName(name)||!textKey(name))?'लाभार्थीचे नाव फक्त मराठीत भरा (मराठी कीबोर्ड वापरा).' :
-    !isA&&!isMarathiPlace(place)?'स्थळ / ठिकाण मराठीत भरा.' : !lat||!(Math.abs(lat)<=90)?'योग्य Lat. भरा.' : !lng||!(Math.abs(lng)<=180)?'योग्य Long. भरा.' :
-    !r.w.units.includes(combos.unit.value)?'एकक निवडा.' : !(qty>0)?'संख्या / हे.आर भरा.' :
-    ['नग','संख्या'].includes(combos.unit.value)&&qty%1!==0?combos.unit.value+' पूर्ण अंकात भरा.' : !combos.agency.value?'कार्यान्वयीन यंत्रणा निवडा.' : !(S.master.wage>0)?'मजुरी दर उपलब्ध नाही.' : '';
+  const isA=section==='a', name=isA?$('#bname').value.trim():'', spot=$('#place').value.trim();
+  const place=isA?`${name}, ${spot}`:spot;
+  const err = !combos.gp.value?'ग्राम पंचायत निवडा.' : !combos.ta.value?'तांत्रीक अधिकारी निवडा.' : !r?'प्रस्तावित काम निवडा.' :
+    !spot?'स्थळ / ठिकाण भरा.' : !isMarathiPlace(spot)?'स्थळ / ठिकाण मराठीत भरा (मराठी कीबोर्ड वापरा).' :
+    !combos.agency.value?'कार्यान्वयीन यंत्रणा निवडा.' : !r.w.units.includes(combos.unit.value)?'एकक निवडा.' : !(qty>0)?'संख्या / हे.आर भरा.' :
+    ['नग','संख्या'].includes(combos.unit.value)&&qty%1!==0?combos.unit.value+' पूर्ण अंकात भरा.' :
+    isA&&!name?'लाभार्थी नाव भरा.' : isA&&(!isMarathiName(name)||!textKey(name))?'लाभार्थीचे नाव फक्त मराठीत भरा (मराठी कीबोर्ड वापरा).' :
+    !(S.master.wage>0)?'मजुरी दर उपलब्ध नाही.' :
+    (!lat&&!lng)?'Lat./Long. भरा: "करंट लोकेशन", "नकाशावर निवडा" किंवा "स्वतः भरा" यापैकी एक दाबा.' : checkLL(lat,lng);
   if(err) return toast(err,true);
   const it={name,spot,ta:combos.ta.value,gp:combos.gp.value,type:r.w.type,work:r.w.name,workId:r.w.id,place,lat,lng,qty,unit:combos.unit.value,agency:combos.agency.value,cost:r.cost,mandays:r.mandays};
   /* दुहेरी काम तपासणी (दुरुस्त होत असलेली ओळ वगळून) */
@@ -636,10 +707,13 @@ function addItem(){
   if(j>=0) return toast(duplicateText(code,it,'ओळ '+(j+1)),true);
   const past=S.history.filter(h=>h.section===code), k=S.master.allYears?findDuplicate(past,code,it,mode):-1;
   if(k>=0) return toast(duplicateText(code,it,'वर्ष '+past[k].fy),true);
-  if(editing>=0) S[section][editing]=it; else S[section].push(it);
-  const keep={ta:it.ta,agency:it.agency};
-  resetItem(); combos.ta.set(keep.ta); combos.agency.set(keep.agency);
-  changed(); toast('यादीत जोडले. शेवटी "जतन करा" दाबा.');
+  const was=editing;
+  if(was>=0) S[section][was]=it; else S[section].push(it);
+  resetItem();
+  changed();
+  const msg=`✔ ${was>=0?`ओळ ${was+1} अद्ययावत झाली`:'काम यादीत जोडले'}: ${it.work} (प्रपत्र ${code}, एकूण कामे: ${S[section].length}). पुढील काम भरा; सर्व झाल्यावर शेवटी "आराखडा जतन करा" दाबा.`;
+  $('#addMsg').innerHTML=`<div class="ok" role="status">${esc(msg)}</div>`;
+  $('#addMsg').scrollIntoView({block:'start',behavior:'smooth'});
 }
 function editItem(i){
   resetItem(); editing=i; const it=S[section][i];
@@ -681,13 +755,13 @@ async function save(){
   if(!confirm(`प्रपत्र अ: ${S.a.length} कामे, प्रपत्र ब: ${S.b.length} कामे. जतन करायचे?`)) return;
   const key=draftKey();
   const r=await api('savePlan',{fy:S.master.fy,baseVersion:S.base,a:S.a,b:S.b,sign:S.sign});
-  store.set(key,null); cached=r.files?{version:r.version,gp:S.master.gp.id,dev:S.master.developer,files:r.files}:null;
+  store.set(key,null); cached=null;
   await loadData();
-  toast(r.fileError||'आराखडा जतन झाला. आता Excel / PDF डाउनलोड करा.',!!r.fileError);
+  toast('आराखडा जतन झाला. Excel / PDF डाउनलोड करताना ते तयार होण्यास थोडा वेळ लागतो.');
 }
 async function download(kind){
   const dev=S.master.developer;
-  if(!cached||cached.version!==S.base||cached.gp!==S.master.gp.id||cached.dev!==dev) cached={version:S.base,gp:S.master.gp.id,dev,files:await api('getFiles')};
+  if(!cached||cached.version!==S.base||cached.gp!==S.master.gp.id||cached.dev!==dev){ toast('फाईल तयार होत आहे, कृपया थांबा...'); cached={version:S.base,gp:S.master.gp.id,dev,files:await api('getFiles')}; }
   saveFile(cached.files[kind]);
 }
 window.addEventListener('beforeunload',e=>{ if(S&&S.dirty) e.preventDefault(); });
