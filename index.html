@@ -31,7 +31,21 @@ button.plain{background:#fff}button:disabled{opacity:.5;cursor:wait}
 .combo{position:relative}
 .combo ul{position:absolute;z-index:30;left:0;right:0;max-height:230px;overflow:auto;margin:0;padding:0;list-style:none;background:#fff;border:1px solid #000}
 .combo li{padding:8px;border-bottom:1px solid #ddd;cursor:pointer}.combo li:hover,.combo li.on{background:var(--soft)}
-.tabs button,.loctabs button{background:#fff}.tabs button.on,.loctabs button.on{background:var(--head)}
+.tabs button,.loctabs button{background:#fff;color:#222;border:2px solid #8c2f2c}
+.tabs button.on,.loctabs button.on{background:#8c2f2c;color:#fff;box-shadow:inset 0 0 0 2px #fff}
+.tabs button.on::before,.loctabs button.on::before{content:'✔ '}
+.combo input[readonly].lock{background:var(--soft);color:#000;font-weight:bold}
+#sheet{position:fixed;inset:0;z-index:100;background:#fff;display:flex;flex-direction:column}
+#sheet.hide{display:none}
+#sheet header{display:flex;gap:8px;align-items:center;padding:10px;text-align:left}
+#sheet header b{flex:1;font-size:19px}
+#sheet .q{padding:8px 10px;border-bottom:2px solid #8c2f2c}
+#sheet ul{list-style:none;margin:0;padding:0;overflow:auto;flex:1}
+#sheet li{padding:15px 14px;font-size:21px;line-height:1.35;color:#000;background:#fff;border-bottom:1px solid #999}
+#sheet li:nth-child(even){background:#faf3f3}
+#sheet li.cur{background:#8c2f2c;color:#fff;font-weight:bold}
+#sheet li:active{background:var(--head)}
+.combo li{color:#000;font-size:19px}
 .ok{background:#e3f5e1;border:1px solid #000;padding:8px;margin-bottom:10px}
 h3{margin:14px 0 4px;font-size:19px}
 .scroll{overflow-x:auto}
@@ -70,6 +84,7 @@ a.link{color:var(--accent);cursor:pointer;text-decoration:underline}
 </header>
 <main id="app"></main>
 <footer id="dev" class="hide"></footer>
+<div id="sheet" class="hide" role="dialog"><header><b id="shT"></b><button type="button" id="shX">✖ बंद</button></header><div class="q"><input id="shQ" autocomplete="off" placeholder="🔍 शोधा"></div><ul id="shL"></ul></div>
 <div id="admin" class="hide" role="dialog" aria-label="अ‍ॅडमिन अहवाल"></div>
 
 <div id="mapBox" class="hide" role="dialog" aria-label="नकाशा">
@@ -275,7 +290,18 @@ async function showAdminPlan(gpId,who,state){
 }
 
 /* ---------- शोधता येणारा dropdown ---------- */
-function combo(host, label, getOptions, onChange){
+const isMob=()=>matchMedia('(max-width:700px)').matches;
+function openSheet(title,getOptions,cur,onPick){
+  const box=$('#sheet'),q=$('#shQ'),ul=$('#shL'); let shown=[];
+  $('#shT').textContent=title; q.value='';
+  const draw=()=>{const t=q.value.trim().toLowerCase();shown=getOptions().filter(o=>o.label.toLowerCase().includes(t));
+    ul.innerHTML=shown.length?shown.map((o,i)=>`<li data-i="${i}" class="${o.value===cur?'cur':''}">${esc(o.label)}</li>`).join(''):'<li>काहीही सापडले नाही</li>';};
+  const close=()=>box.classList.add('hide');
+  q.oninput=draw; $('#shX').onclick=close;
+  ul.onclick=e=>{const li=e.target.closest('li[data-i]'); if(li){close();onPick(shown[+li.dataset.i]);}};
+  draw(); box.classList.remove('hide'); ul.scrollTop=0; const c=ul.querySelector('.cur'); if(c) c.scrollIntoView({block:'center'});
+}
+function combo(host, label, getOptions, onChange, locked){
   const id='c'+Math.random().toString(36).slice(2);
   host.innerHTML=`<label for="${id}">${esc(label)}</label><div class="combo"><input id="${id}" autocomplete="off" placeholder="शोधा / निवडा ▾" role="combobox" aria-expanded="false"><ul class="hide" role="listbox"></ul></div>`;
   const input=host.querySelector('input'), ul=host.querySelector('ul');
@@ -290,9 +316,13 @@ function combo(host, label, getOptions, onChange){
     ul.classList.remove('hide'); input.setAttribute('aria-expanded','true');
   }
   function pick(o){ value=o.value; input.value=o.label; close(); onChange&&onChange(value); }
-  input.onfocus=()=>{on=0;draw('');input.select();};
-  input.onclick=()=>draw('');
-  input.oninput=()=>{on=0;draw(input.value);};
+  const sync=()=>{const l=!!isLock(); input.readOnly=l||isMob(); input.classList.toggle('lock',l); input.placeholder=l?'काम निवडल्यावर आपोआप':'शोधा / निवडा ▾';};
+  addEventListener('resize',sync);
+  const mob=()=>{ if(!isMob()) return false; input.blur(); openSheet(label,getOptions,value,pick); return true; };
+  const isLock=()=>locked&&locked();
+  input.onfocus=()=>{ if(isLock()||mob()) return; on=0;draw('');input.select();};
+  input.onclick=()=>{ if(isLock()||mob()) return; draw(''); };
+  input.oninput=()=>{if(isLock())return;on=0;draw(input.value);};
   input.onkeydown=e=>{
     if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();on=Math.max(0,Math.min(shown.length-1,on+(e.key==='ArrowDown'?1:-1)));draw(input.value===label_(value)?'':input.value);ul.children[on]?.scrollIntoView({block:'nearest'});}
     else if(e.key==='Enter'){e.preventDefault();if(!ul.classList.contains('hide')&&shown[on])pick(shown[on]);}
@@ -300,10 +330,11 @@ function combo(host, label, getOptions, onChange){
   };
   ul.onmousedown=e=>e.preventDefault();
   ul.onclick=e=>{const li=e.target.closest('li[data-i]'); if(li){pick(shown[+li.dataset.i]); input.blur();}};
+  sync();
   input.onblur=()=>{close(); if(!input.value.trim()&&value){value='';onChange&&onChange('');} input.value=label_(value);};
   return {
     get value(){return value},
-    set(v){value=getOptions().some(o=>o.value===v)?v:''; input.value=label_(value);},
+    set(v){value=getOptions().some(o=>o.value===v)?v:''; input.value=label_(value); sync();},
     refresh(){ if(document.activeElement!==input) this.set(value); }
   };
 }
@@ -499,7 +530,7 @@ function showPlan(){
     type:combo($('#cType'),'कामाचा प्रकार',()=>opts(m().types.filter(t=>sectionWorks().some(w=>w.type===t))),()=>{combos.work.set('');combos.unit.set('');calc();}),
     work:combo($('#cWork'),'प्रस्तावित कामांचे नाव',()=>sectionWorks().filter(w=>(!combos.type.value||w.type===combos.type.value)&&m().types.includes(w.type)).map(w=>({value:w.id,label:w.name})),id=>{
       const w=m().works.find(x=>x.id===id); if(w)combos.type.set(w.type); combos.unit.set(w?w.units[0]:''); calc();}),
-    unit:combo($('#cUnit'),'एकक (हेक्टर / नग / कि.मी.)',()=>{const w=m().works.find(x=>x.id===combos.work.value);return opts(w?w.units:[]);},()=>calc()),
+    unit:combo($('#cUnit'),'एकक (काम निवडल्यावर आपोआप)',()=>{const w=m().works.find(x=>x.id===combos.work.value);return opts(w?w.units:[]);},()=>calc(),()=>{const w=combos.work&&m().works.find(x=>x.id===combos.work.value);return !w||w.units.length===1;}),
     agency:combo($('#cAg'),'कार्यान्वयीन यंत्रणा',()=>opts(m().agencies))
   };
   $('#out').onclick=()=>{api('logout').catch(()=>{});signOut();};
@@ -577,14 +608,14 @@ function setMode(m){
   locMode=m;
   document.querySelectorAll('.loctabs button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));
   ['lat','lng'].forEach(id=>{const e=$('#'+id); e.readOnly=m!=='man'; e.placeholder=m==='man'?'फक्त अंक, उदा. '+(id==='lat'?'17.680500':'74.018300'):'वरील तीन पर्यायांपैकी एक निवडा';});
-  $('#viewMap').classList.toggle('hide',m!=='man');
+  $('#viewMap').classList.add('hide');
 }
 function bindLocation(){
   document.querySelectorAll('.loctabs button').forEach(b=>b.onclick=()=>{
     const m=b.dataset.m; setMode(m);
     if(m==='cur') openMap('cur');
     else if(m==='map') openMap('pick',readLL());
-    else {$('#gpsInfo').textContent='Lat. व Long. स्वतः भरा (फक्त अंक).'; $('#lat').focus();}
+    else {$('#lat').value='';$('#lng').value='';$('#gpsInfo').textContent='Lat. व Long. स्वतः भरा (फक्त अंक). भरल्यावर बॉक्सवर क्लिक केल्यास नकाशा दिसेल.'; $('#lat').focus();}
   });
   /* अंक नसलेले अक्षर लगेच काढतो व संदेश देतो */
   [['lat','Lat.'],['lng','Long.']].forEach(([id,label])=>{
@@ -598,10 +629,8 @@ function bindLocation(){
     el.addEventListener('blur',()=>{ if(locMode==='man'&&$('#lat').value&&$('#lng').value){const e=checkLL($('#lat').value.trim(),$('#lng').value.trim()); if(e)toast(e,true);} });
     /* भरलेल्या बॉक्सवर क्लिक केल्यास नकाशावर ते ठिकाण दिसते */
     el.addEventListener('click',()=>{
-      if(locMode==='man') return;
-      const p=readLL();
+      const p=readLL();               /* दोन्ही बॉक्समध्ये योग्य माहिती असेल तरच नकाशा उघडतो */
       if(p) openMap(locMode==='map'?'pick':'view',p);
-      else toast('आधी वरील तीन पर्यायांपैकी एक निवडून Lat./Long. भरा.',true);
     });
   });
   $('#viewMap').onclick=()=>{ const p=readLL(); if(p) openMap('view',p); else toast(checkLL($('#lat').value.trim(),$('#lng').value.trim())||'Lat./Long. भरा.',true); };
