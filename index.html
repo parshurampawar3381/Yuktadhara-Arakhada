@@ -231,7 +231,7 @@ function bindRows(){
   });
 }
 function userTable(list,empty){
-  return adTable(['अ.क्र.','स्थिती','नाव','User ID','मोबाईल','ग्राम पंचायत','खाते','शेवटचा वापर'],list.map((u,i)=>[i+1,u.online?'🟢 ऑनलाईन':'⚪ ऑफलाईन',u.name,u.id,u.mobile,u.gp,u.status,u.last||'-']),empty,list.map(u=>({gp:u.gpId,who:`${u.name} (${u.id}) - ${u.gp}`})));
+  return adTable(['अ.क्र.','स्थिती','नाव','User ID','मोबाईल','तालुका','ग्राम पंचायत','खाते','शेवटचा वापर'],list.map((u,i)=>[i+1,u.online?'🟢 ऑनलाईन':'⚪ ऑफलाईन',u.name,u.id,u.mobile,u.taluka||'-',u.gp,u.status,u.last||'-']),empty,list.map(u=>({gp:u.gpId,who:`${u.name} (${u.id}) - ${u.gp}`})));
 }
 function planTable(list,empty){
   return adTable(['अ.क्र.','वर्ष','ग्राम पंचायत','तालुका','अ कामे','ब कामे','एकूण किंमत','मनुष्य दिवस','आवृत्ती','शेवटचा बदल'],list.map((p,i)=>[i+1,p.fy,p.gp,p.taluka,p.a,p.b,p.cost.toLocaleString('en-IN'),p.mandays.toLocaleString('en-IN'),p.version,p.updated]),empty,list.map(p=>({gp:p.gpId,who:p.gp,fy:p.fy})));
@@ -252,19 +252,32 @@ const TABS={
   gps:['एकूण सक्रिय गावे',d=>gpTable(d.gps,'सक्रिय गाव नाही',true)],
   allPlans:['सर्व वर्षांचे आराखडे',d=>planTable(d.allPlans,'आराखडे नाहीत')]
 };
+/* तालुका निवडला तर सर्व अहवाल त्या तालुक्यापुरते; 'सर्व' = पूर्वीप्रमाणे */
+function adView(){
+  const d=ad.data,t=ad.tal||''; if(!t) return d;
+  const f=x=>x.taluka===t, users=d.users.filter(f), plans=d.plans.filter(f), gps=d.gps.filter(f), allPlans=d.allPlans.filter(f);
+  const counts={...d.counts,users:users.length,active:users.filter(u=>u.status==='मंजूर').length,online:users.filter(u=>u.online).length,today:users.filter(u=>u.today).length,week:users.filter(u=>u.week).length,gps:gps.length,plans:plans.length,pending:gps.filter(g=>!g.done).length,allPlans:allPlans.length};
+  return {...d,users,plans,gps,allPlans,counts};
+}
+function talBar(){
+  const ts=[...new Set(ad.data.gps.map(g=>g.taluka).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'mr'));
+  return `<div class="card"><label for="adTal">तालुका निवडा (अहवाल तालुकानिहाय)</label><select id="adTal"><option value="">सर्व तालुके</option>${ts.map(t=>`<option${t===ad.tal?' selected':''}>${esc(t)}</option>`).join('')}</select></div>`;
+}
+function bindTal(){ $('#adTal').onchange=e=>{ad.tal=e.target.value;adShow();}; }
 function drawAdmin(){
-  const d=ad.data;
+  const d=adView();
   adRender(`${backBar('<button id="adRefresh" class="plain">रिफ्रेश</button>')}
   <div class="card"><h2>अ‍ॅडमिन अहवाल - ${esc(d.fy)}</h2><div style="text-align:center">वेळ: ${esc(d.time)}<br>यादी पाहण्यासाठी टॅबवर क्लिक करा.</div></div>
+  ${talBar()}
   <div class="card stats">${Object.keys(TABS).map(k=>`<button data-tab="${k}"><b>${esc(d.counts[k])}</b>${TABS[k][0]} ›</button>`).join('')}</div>`);
-  bindRefresh();
+  bindRefresh(); bindTal();
   $('#admin').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{const k=b.dataset.tab;adPush(()=>drawList(k));});
 }
 function drawList(k){
-  const d=ad.data, html=TABS[k][1](d);
+  const d=adView(), html=TABS[k][1](d);
   adRender(`${backBar('<button id="adRefresh" class="plain">रिफ्रेश</button>')}
-  <div class="card"><h2>${TABS[k][0]}: ${esc(d.counts[k])}</h2><p style="text-align:center">वेळ: ${esc(d.time)}${html.includes('class="pick"')?' | आराखडा पाहण्यासाठी ओळीवर क्लिक करा.':''}</p>${html}</div>`);
-  bindRefresh(); bindRows();
+  ${talBar()}<div class="card"><h2>${TABS[k][0]}${ad.tal?' - '+esc(ad.tal):''}: ${esc(d.counts[k])}</h2><p style="text-align:center">वेळ: ${esc(d.time)}${html.includes('class="pick"')?' | आराखडा पाहण्यासाठी ओळीवर क्लिक करा.':''}</p>${html}</div>`);
+  bindRefresh(); bindTal(); bindRows();
 }
 async function showAdminPlan(gpId,who,state){
   const a=ad, view=a.view, fy=state.fy;
@@ -316,7 +329,7 @@ function combo(host, label, getOptions, onChange, locked){
     ul.classList.remove('hide'); input.setAttribute('aria-expanded','true');
   }
   function pick(o){ value=o.value; input.value=o.label; close(); onChange&&onChange(value); }
-  const sync=()=>{const l=!!isLock(); input.readOnly=l||isMob(); input.classList.toggle('lock',l); input.placeholder=l?'आपोआप भरले जाते':'शोधा / निवडा ▾';};
+  const sync=()=>{const l=!!isLock(); input.readOnly=l||isMob(); input.classList.toggle('lock',l); input.placeholder=l?(label.includes('ग्राम')?'आधी तालुका निवडा':'आपोआप भरले जाते'):'शोधा / निवडा ▾';};
   addEventListener('resize',sync);
   const mob=()=>{ if(!isMob()) return false; input.blur(); openSheet(label,getOptions,value,pick); return true; };
   const isLock=()=>locked&&locked();
@@ -361,7 +374,7 @@ async function showRegister(){
   app.innerHTML=`<div class="card narrow"><h2>अधिकृत युजर नोंदणी</h2>
   <div class="note">एका ग्राम पंचायतीसाठी कमाल २ युजर.${pub.autoApprove?'':' अ‍ॅडमिन मंजुरीनंतरच लॉगिन करता येईल.'}</div>
   <form id="f" class="grid" style="grid-template-columns:1fr">
-  <div id="rgp"></div>
+  <div id="rtal"></div><div id="rgp"></div>
   ${field('name','पूर्ण नाव','required')}
   <div><label for="role">पदनाम</label><select id="role" required><option value="">निवडा</option><option>ग्रामपंचायत अधिकारी</option><option>ग्रामरोजगार सहाय्यक</option><option>तांत्रीक अधिकारी</option><option>सरपंच</option><option>डेटा एन्ट्री ऑपरेटर</option></select></div>
   ${field('mobile','मोबाईल नंबर','required inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10"')}
@@ -373,13 +386,15 @@ async function showRegister(){
   ${field('otp','ईमेलवर आलेला OTP','required inputmode="numeric" maxlength="6"')}
   <label><input type="checkbox" id="declare" required>मी अधिकृत व्यक्ती असून भरलेली माहिती खरी आहे.</label>
   <div class="row"><button>नोंदणी करा</button><button type="button" class="plain" id="back">मागे</button></div></form></div>`;
-  const gp=combo($('#rgp'),'ग्राम पंचायत नाव',()=>pub.gps.map(g=>({value:g.id,label:`${g.name} (ता. ${g.taluka}, जि. ${g.district})`})));
+  const tal=combo($('#rtal'),'तालुका (आधी निवडा)',()=>[...new Set(pub.gps.map(g=>g.taluka).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'mr')).map(x=>({value:x,label:x})),()=>gp.set(''));
+  const gp=combo($('#rgp'),'ग्राम पंचायत नाव',()=>pub.gps.filter(g=>g.taluka===tal.value).map(g=>({value:g.id,label:g.name})),null,()=>!tal.value);
   $('#back').onclick=showLogin;
   $('#otpBtn').onclick=e=>{ if(!$('#email').reportValidity())return; busy(e.target,async()=>{await api('sendOtp',{email:$('#email').value});toast('OTP ईमेलवर पाठवला. Spam फोल्डरही तपासा.');});};
   $('#f').onsubmit=e=>{e.preventDefault(); busy(e.submitter,async()=>{
+    if(!tal.value) throw new Error('आधी तालुका निवडा.');
     if(!gp.value) throw new Error('ग्राम पंचायत निवडा.');
     if($('#password').value!==$('#password2').value) throw new Error('दोन्ही पासवर्ड जुळत नाहीत.');
-    const user={gpId:gp.value,declare:$('#declare').checked};
+    const user={gpId:gp.value,taluka:tal.value,declare:$('#declare').checked};
     ['name','role','mobile','userId','password','email'].forEach(k=>user[k]=$('#'+k).value);
     const r=await api('register',{user,otp:$('#otp').value}); toast(r.message); showLogin();
   });};
