@@ -115,7 +115,7 @@ a.link{color:var(--accent);cursor:pointer;text-decoration:underline}
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
-const API_URL = 'https://script.google.com/macros/s/AKfycbztgH-9pM4RFy3FoPgSPZeJIsuDtAtaVjFKjLE73bFN-bnSDuP6JJ6Iv8oXMtTXnBMi/exec';
+const API_URL = 'PASTE_WEB_APP_URL_HERE';
 /* ================================================== */
 
 const $ = s => document.querySelector(s);
@@ -619,7 +619,7 @@ function mapText(){
 function mark(lat,lng){
   picked={lat,lng}; $('#mapText').textContent=mapText(); $('#mapOk').disabled=false;
   if(gmap&&!gFailed){gmarker.setPosition({lat,lng});gmarker.setVisible(true);}
-  else if(lmap){lmarker.setLatLng([lat,lng]).addTo(lmap);}
+  else if(lmap){lmarker.setLatLng([lat,lng]).addTo(lmap); if(lmarker.dragging) lmarker.dragging[mapMode==='pick'?'enable':'disable']();}
 }
 function hideMarker(){
   if(gmap&&!gFailed&&gmarker) gmarker.setVisible(false);
@@ -674,7 +674,6 @@ async function openMap(mode,start){
         lmap.on('click',e=>{const p=e.latlng.wrap();onClick(p);});
         lmarker.on('dragend',()=>{const p=lmarker.getLatLng().wrap();onClick(p);});
       } else {lmap.invalidateSize();lmap.setView([lat,lng],zoom);}
-      lmarker.dragging[drag?'enable':'disable']();
     }
     hideMarker();
     if(has) mark(lat,lng);
