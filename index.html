@@ -206,9 +206,9 @@ function openAdmin(){
   $('#admin').classList.remove('hide'); adShow();
 }
 function drawPin(){
-  adRender(`${backBar()}<div class="card narrow"><h2>अ‍ॅडमिन अहवाल</h2><form id="pinForm">${field('uid','तालुका अ‍ॅडमिन User ID (मुख्य अ‍ॅडमिनसाठी रिकामे ठेवा)','autocomplete="off" autocapitalize="off"')}${field('pin','PIN','type="password" required autocomplete="off"')}
+  adRender(`${backBar()}<div class="card narrow"><h2>अ‍ॅडमिन अहवाल</h2><form id="pinForm">${field('adUid','तालुका अ‍ॅडमिन User ID (मुख्य अ‍ॅडमिनसाठी रिकामे ठेवा)','autocomplete="off" autocapitalize="off"')}${field('pin','PIN','type="password" required autocomplete="off"')}
     <div class="row"><button>अहवाल पहा</button></div></form></div>`);
-  $('#pinForm').onsubmit=e=>{e.preventDefault();const a=ad;a.pin=$('#pin').value;a.uid=$('#uid').value.trim();busy(e.submitter,async()=>{
+  $('#pinForm').onsubmit=e=>{e.preventDefault();const a=ad;a.pin=$('#pin').value;a.uid=$('#adUid').value.trim();busy(e.submitter,async()=>{
     const view=a.view, d=await api('adminStats',{pin:a.pin});
     if(ad!==a||a.view!==view) return;
     a.data=d; a.scope=d.scope||''; if(a.scope) a.tal=a.scope; a.stack[0]={draw:drawAdmin}; adShow();
