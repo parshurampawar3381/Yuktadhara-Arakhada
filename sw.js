@@ -1,5 +1,5 @@
 /* नेहमी आधी इंटरनेटवरील नवीन फाईल; इंटरनेट नसल्यास साठवलेली. सर्व्हरचा डेटा साठवला जात नाही. */
-const CACHE = 'vgpp-v11';
+const CACHE = 'vgpp-v12';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {

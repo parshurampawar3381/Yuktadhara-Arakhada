@@ -59,6 +59,11 @@ tr.bad td{background:#fff3b0}
 #msg{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;width:min(92%,560px);z-index:99;background:#222;color:#fff;padding:12px;text-align:center;cursor:pointer}
 #msg.err{background:#8b0000}
 .note{background:#fff3cd;border:1px solid #000;padding:8px;margin-bottom:10px}
+#map .cross{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;z-index:500;pointer-events:none;display:none}
+#map .cross::before,#map .cross::after{content:'';position:absolute;background:#e11;box-shadow:0 0 0 1px #fff}
+#map .cross::before{left:21px;top:0;width:2px;height:44px}#map .cross::after{top:21px;left:0;height:2px;width:44px}
+#bhu{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:12px}
+#bhu.hide{display:none}#bhu .box{background:#fff;border:2px solid #8c2f2c;padding:14px;max-width:460px;width:100%;max-height:90vh;overflow:auto}
 #mapBox{position:fixed;inset:0;z-index:60;background:#fff;display:flex;flex-direction:column}
 #map{flex:1}#mapBar{padding:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid #000}
 .hide{display:none!important}
@@ -91,10 +96,17 @@ a.link{color:var(--accent);cursor:pointer;text-decoration:underline}
   <div id="map"></div>
   <div id="mapBar">
     <span id="mapText" style="flex:1">नकाशावर कामाच्या ठिकाणी क्लिक करा</span>
+    <button id="mapCenter" class="plain hide">🎯 मध्यबिंदू घ्या</button>
+    <button id="mapMe" class="plain">📍 माझे ठिकाण</button>
+    <button id="mapBhu" class="plain">🗺️ भूनकाशा / गट</button>
     <button id="mapOk">हे ठिकाण निवडा</button>
     <button id="mapCancel" class="plain">रद्द</button>
   </div>
 </div>
+<div id="bhu" class="hide" role="dialog"><div class="box"><h2>भूनकाशा - गट क्रमांकावरून जागा</h2>
+  <p id="bhuInfo"></p><label for="bhuGat">गट / सर्व्हे क्रमांक</label><input id="bhuGat" inputmode="numeric" autocomplete="off">
+  <ol style="text-align:left;line-height:1.5"><li>खालील बटण दाबा: गट क्रमांक कॉपी होऊन भूनकाशा नवीन टॅबमध्ये उघडेल.</li><li>तिथे जिल्हा/तालुका/गाव निवडा, गट क्रमांक टाका आणि नकाशा पाहून जागा ओळखा.</li><li>परत येऊन येथे नकाशा त्याच जागेवर न्या आणि <b>🎯 मध्यबिंदू घ्या</b> दाबा.</li></ol>
+  <div class="row"><button id="bhuGo">🗺️ गट कॉपी करा व भूनकाशा उघडा</button><button id="bhuX" class="plain">बंद</button></div></div></div>
 <div id="msg" class="hide" role="status"></div>
 <div id="install" class="hide" role="dialog" aria-label="अ‍ॅप इन्स्टॉल">
   <img src="icon-192.png" alt="">
@@ -777,6 +789,8 @@ async function openMap(mode,start){
   $('#mapOk').textContent=mode==='cur'?'✔ होय, हेच घ्या':'✔ हे ठिकाण निवडा';
   $('#mapCancel').textContent=mode==='view'?'बंद करा':'रद्द करा';
   $('#mapText').textContent=mapText();
+  $('#mapCenter').classList.toggle('hide',mode==='view');
+  const cx=document.querySelector('#map .cross'); if(cx) cx.style.display=mode==='view'?'none':'block';
   const has=mode==='cur'||!!start, drag=mode==='pick', onClick=ll=>{if(mapMode==='pick')mark(ll.lat,ll.lng);};
   try{
     const key=S.master.mapsKey;
@@ -800,10 +814,16 @@ async function openMap(mode,start){
       if(!lmap){
         $('#map').innerHTML=''; gmap=null;
         const el=document.createElement('div'); el.style.height='100%'; $('#map').appendChild(el);
-        lmap=L.map(el).setView([lat,lng],zoom);
-        const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery © Esri'}).addTo(lmap);
-        const street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'});
-        L.control.layers({'सॅटेलाईट':sat,'रस्ते':street}).addTo(lmap);
+        /* जास्तीत जास्त झूम 22 (उपग्रह प्रतिमा 18 नंतर मोठी करून दाखवली जाते म्हणजे नेमके बिंदू निवडता येतात), सावकाश/सुरळीत झूम */
+        lmap=L.map(el,{maxZoom:22,minZoom:5,zoomSnap:0.25,zoomDelta:0.5,wheelPxPerZoomLevel:100,wheelDebounceTime:30,zoomAnimation:true,inertia:true}).setView([lat,lng],zoom);
+        const esri='https://server.arcgisonline.com/ArcGIS/rest/services/';
+        const sat=L.tileLayer(esri+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:22,maxNativeZoom:18,attribution:'Imagery © Esri'});
+        const lab=L.tileLayer(esri+'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{maxZoom:22,maxNativeZoom:17,opacity:.9});
+        const hyb=L.layerGroup([L.tileLayer(esri+'World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:22,maxNativeZoom:18,attribution:'Imagery © Esri'}),lab]).addTo(lmap);
+        const street=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:22,maxNativeZoom:19,attribution:'© OpenStreetMap contributors'});
+        L.control.layers({'सॅटेलाईट + नावे':hyb,'फक्त सॅटेलाईट':sat,'रस्ते (OSM)':street}).addTo(lmap);
+        L.control.scale({imperial:false,position:'bottomleft'}).addTo(lmap);
+        const cr=document.createElement('div');cr.className='cross';el.appendChild(cr);
         lmarker=L.marker([lat,lng],{draggable:true});
         lmap.on('click',e=>{const p=e.latlng.wrap();onClick(p);});
         lmarker.on('dragend',()=>{const p=lmarker.getLatLng().wrap();onClick(p);});
@@ -818,6 +838,32 @@ $('#mapOk').onclick=()=>{
   $('#mapBox').classList.add('hide');
 };
 $('#mapCancel').onclick=()=>$('#mapBox').classList.add('hide');
+/* नकाशा हलवून लाल + खूण इच्छित जागेवर आणा आणि मध्यबिंदू घ्या - बोटाने अचूक टॅप करण्यापेक्षा जास्त अचूक */
+$('#mapCenter').onclick=()=>{
+  let c=null;
+  if(gmap&&!gFailed){const x=gmap.getCenter();c={lat:x.lat(),lng:x.lng()};}
+  else if(lmap){const x=lmap.getCenter().wrap();c={lat:x.lat,lng:x.lng};}
+  if(!c) return;
+  const e=checkLL(c.lat.toFixed(6),c.lng.toFixed(6)); if(e) return toast(e,true);
+  if(mapMode==='cur') mapMode='pick';
+  mark(c.lat,c.lng);
+};
+$('#mapMe').onclick=async()=>{
+  try{const p=await position(12000);const ll=[p.coords.latitude,p.coords.longitude];mapAcc=p.coords.accuracy;
+    if(gmap&&!gFailed){gmap.setCenter({lat:ll[0],lng:ll[1]});gmap.setZoom(19);} else if(lmap) lmap.setView(ll,19);
+    toast(`तुमचे ठिकाण (अचूकता सुमारे ${Math.round(p.coords.accuracy)} मी)`);}catch(e){toast(e.message,true);}
+};
+$('#mapBhu').onclick=()=>{
+  const gp=S&&S.master&&S.master.gp, g=combos.gp&&combos.gp.value;
+  $('#bhuInfo').innerHTML=`तालुका: <b>${esc((gp&&gp.taluka)||'-')}</b>, गाव: <b>${esc((gp&&gp.name)||'-')}</b>`;
+  $('#bhu').classList.remove('hide');
+};
+$('#bhuX').onclick=()=>$('#bhu').classList.add('hide');
+$('#bhuGo').onclick=async()=>{
+  const gat=$('#bhuGat').value.trim();
+  if(gat){try{await navigator.clipboard.writeText(gat);toast('गट क्रमांक कॉपी केला: '+gat);}catch(e){}}
+  window.open('https://mahabhunakasha.mahabhumi.gov.in/27/index.html','_blank','noopener');
+};
 
 /* ---------- यादी ---------- */
 function addItem(){
