@@ -65,6 +65,9 @@ tr.bad td{background:#fff3b0}
 #bhu{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:12px}
 #bhu.hide{display:none}#bhu .box{background:#fff;border:2px solid #8c2f2c;padding:14px;max-width:460px;width:100%;max-height:90vh;overflow:auto}
 #admin .ll{color:#0645ad;text-decoration:underline;cursor:pointer;font-weight:bold}
+#saveBar{position:fixed;left:0;right:0;bottom:0;z-index:55;background:#fff3cd;border-top:3px solid #b8860b;padding:8px;display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
+#saveBar.hide{display:none}#saveBar b{color:#7a4a00}
+.okb{background:#e6f4ea;border:2px solid #2e7d32;color:#14532d;padding:8px;margin:6px 0;font-weight:bold}.errb{background:#fdecea;border:2px solid #c62828;color:#7f1d1d;padding:8px;margin:6px 0;font-weight:bold}
 #mapBox{position:fixed;inset:0;z-index:85;background:#fff;display:flex;flex-direction:column}
 #map{flex:1}#mapBar{padding:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid #000}
 .hide{display:none!important}
@@ -108,6 +111,7 @@ a.link{color:var(--accent);cursor:pointer;text-decoration:underline}
   <p id="bhuInfo"></p><label for="bhuGat">गट / सर्व्हे क्रमांक</label><input id="bhuGat" inputmode="numeric" autocomplete="off">
   <ol style="text-align:left;line-height:1.5"><li>खालील बटण दाबा: गट क्रमांक कॉपी होऊन भूनकाशा नवीन टॅबमध्ये उघडेल.</li><li>तिथे जिल्हा/तालुका/गाव निवडा, गट क्रमांक टाका आणि नकाशा पाहून जागा ओळखा.</li><li>परत येऊन येथे नकाशा त्याच जागेवर न्या आणि <b>🎯 मध्यबिंदू घ्या</b> दाबा.</li></ol>
   <div class="row"><button id="bhuGo">🗺️ गट कॉपी करा व भूनकाशा उघडा</button><button id="bhuX" class="plain">बंद</button></div></div></div>
+<div id="saveBar" class="hide"></div>
 <div id="msg" class="hide" role="status"></div>
 <div id="install" class="hide" role="dialog" aria-label="अ‍ॅप इन्स्टॉल">
   <img src="icon-192.png" alt="">
@@ -197,6 +201,7 @@ $('#logo').onclick=()=>{
 let ad=null;
 const backBar = (extra='') => `<div class="adbar"><button class="adBack">← मागे</button>${extra}</div>`;
 function adRender(html){
+  if(ad&&ad.flash&&!html.includes('लोड होत आहे')){html=`<div class="${ad.flash.err?'errb':'okb'}" role="status" style="margin:8px">${esc(ad.flash.t)}</div>`+html; ad.flash=null;}
   $('#admin').innerHTML=html; $('#admin').scrollTop=0;
   $('#admin').querySelectorAll('.adBack').forEach(b=>b.onclick=()=>history.back());
   llLinks();
@@ -351,8 +356,8 @@ function actionCells(plan,gpId,fy,perItem){
       tr.querySelector('.dB').onclick=e=>{e.stopPropagation();busy(e.target,async()=>{
         if(!confirm(`ओळ ${no} (${it.work}) हटवायची?`)) return;
         const r=await api('adminPlan',{pin:ad.pin,gpId:g,fy}), p=r.plan; p[sec].splice(no-1,1);
-        await api('adminSavePlan',{pin:ad.pin,gpId:g,fy,baseVersion:p.version,a:p.a,b:p.b});
-        toast('काम हटवले.'); adShow();
+        const sv=await api('adminSavePlan',{pin:ad.pin,gpId:g,fy,baseVersion:p.version,a:p.a,b:p.b});
+        ad.flash={t:`✔ ओळ ${no} हटवली व जतन झाली (आवृत्ती ${sv.version}). बदल सर्व्हरवर सुरक्षित आहेत.`}; adShow();
       });};
     });
   });
@@ -366,7 +371,7 @@ async function adEditItem(gpId,fy,sec,no){
   if(!it||!ref) return adRender(`${backBar()}<div class="card narrow">काम सापडले नाही.</div>`);
   const isA=sec==='a', form=isA?'अ':'ब';
   adRender(`${backBar()}<div class="card narrow"><h2>काम बदला - ${esc(p.gp)} (प्रपत्र ${form}, ओळ ${no})</h2>
-  <form id="ef" class="grid" style="grid-template-columns:1fr"><div id="eTa"></div><div id="eWork"></div>
+  <div id="eStatus"></div><form id="ef" class="grid" style="grid-template-columns:1fr"><div id="eTa"></div><div id="eWork"></div>
   ${isA?field('eName','लाभार्थी नाव (मराठीत)','required'):''}${field('eSpot','स्थळ / ठिकाण (मराठीत)','required')}
   <div id="eAg"></div>${field('eQty','संख्या / हे.आर','required inputmode="decimal"')}
   ${field('eLat','Lat.','required inputmode="decimal"')}${field('eLng','Long.','required inputmode="decimal"')}
@@ -374,13 +379,13 @@ async function adEditItem(gpId,fy,sec,no){
   $('#eMap').onclick=()=>{const la=$('#eLat').value.trim(),lo=$('#eLng').value.trim();const er=checkLL(la,lo);if(er) return toast(er,true);openMap('view',{lat:+la,lng:+lo});};
   let work=it.workId, unit=it.unit||'';
   const works=ref.works.filter(w=>w.form==='दोन्ही'||w.form===form);
-  const ta=combo($('#eTa'),'तांत्रीक अधिकारी नाव',()=>opts(ref.tas.includes(it.ta)?ref.tas:ref.tas.concat(it.ta)));
+  const ta=combo($('#eTa'),'तांत्रीक अधिकारी नाव',()=>opts(ref.tas));
   const wk=combo($('#eWork'),'प्रस्तावित कामाचे नाव',()=>works.map(w=>({value:w.id,label:w.name})),id=>{work=id;const w=works.find(x=>x.id===id);unit=w&&w.units.includes(unit)?unit:(w?w.units[0]:'');});
   const ag=combo($('#eAg'),'कार्यान्वयीन यंत्रणा',()=>opts(ref.agencies));
   ta.set(it.ta); wk.set(it.workId); ag.set(it.agency);
   if(isA) $('#eName').value=it.name||''; $('#eSpot').value=isA?it.spot||'':it.place||'';
   $('#eQty').value=it.qty; $('#eLat').value=it.lat; $('#eLng').value=it.lng;
-  $('#ef').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{
+  $('#ef').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{ try{
     const lat=$('#eLat').value.trim(), lng=$('#eLng').value.trim(), err=checkLL(lat,lng);
     if(err) throw new Error(err);
     if(!ta.value||!wk.value||!ag.value) throw new Error('तांत्रीक अधिकारी, काम व यंत्रणा निवडा.');
@@ -388,8 +393,8 @@ async function adEditItem(gpId,fy,sec,no){
     const w=works.find(x=>x.id===work);
     const n={...it,ta:ta.value,workId:work,work:w.name,type:w.type,unit:w.units.includes(unit)?unit:w.units[0],agency:ag.value,qty:$('#eQty').value,lat,lng,name,spot,place:isA?`${name}, ${spot}`:spot};
     p[sec][no-1]=n;
-    await api('adminSavePlan',{pin:a.pin,gpId,fy,baseVersion:p.version,a:p.a,b:p.b});
-    toast('काम अद्ययावत झाले.'); history.back();
+    const sv=await api('adminSavePlan',{pin:a.pin,gpId,fy,baseVersion:p.version,a:p.a,b:p.b}); a.flash={t:`✔ ओळ ${no} जतन झाली (आवृत्ती ${sv.version}). बदल सर्व्हरवर सुरक्षित आहेत.`}; history.back();
+  }catch(er){ $('#eStatus').innerHTML=`<div class="errb">✖ जतन झाले नाही: ${esc(er.message)}</div>`; $('#eStatus').scrollIntoView({behavior:'smooth'}); throw er; }
   });};
 }
 async function drawTaluka(){
@@ -532,7 +537,7 @@ function showForgot(){
     const r=await api('forgotFinish',{key:$('#key').value,otp:$('#otp').value,password:$('#pw').value}); toast(r.message); showLogin();
   });};
 }
-function signOut(){ token=null; store.set('yd_token',null); S=null; clearInterval(timer); $('#mapBox').classList.add('hide'); showLogin(); }
+function signOut(){ if($('#saveBar')) $('#saveBar').classList.add('hide'); token=null; store.set('yd_token',null); S=null; clearInterval(timer); $('#mapBox').classList.add('hide'); showLogin(); }
 
 /* नाव/ठिकाण तुलनेची "किल्ली": श्री/सौ, मोकळी जागा व चिन्हे सोडून.
    सैल = काना, मात्रा, वेलांटी, उकार, अनुस्वार, जोडाक्षराची खूण दुर्लक्षित; मध्यम = फक्त ऱ्हस्व-दीर्घ फरक दुर्लक्षित */
@@ -617,13 +622,18 @@ async function refresh(){
 document.addEventListener('visibilitychange',refresh);
 
 /* किंमत व मनुष्य दिवस */
-function amounts(workId, qty){
+/* रोप / कि.मी. / रनिंग मीटर: मनुष्य दिवस = अकुशल रक्कम × संख्या ÷ (Works शीट G रकान्यातील आकडा); इतर: ÷ मजुरी दर */
+const SPECIAL_UNITS=['रोप','रोपे','किमी','रनिंगमीटर','रनिंगमी','रमी'];
+const unitKey=u=>String(u==null?'':u).replace(/[\s.]/g,'');
+const divisorFor=(w,unit,wage)=>w.divisor>0&&SPECIAL_UNITS.includes(unitKey(unit))?w.divisor:wage;
+function amounts(workId, qty, unit){
   const m=S.master, w=m.works.find(x=>x.id===workId);
   if(!w) return null;
   const n=Number(qty)||0;
   const f=m.rounding==='FLOOR'?Math.floor:m.rounding==='CEIL'?Math.ceil:Math.round;
   const unskilled=Math.round(w.unskilled*n*100)/100;
-  return {w, n, unskilled, cost:Math.round(w.cost*n*100)/100, mandays:m.wage>0?f(w.unskilled*n/m.wage):''};
+  const div=divisorFor(w,unit,m.wage);
+  return {w, n, unskilled, div, cost:Math.round(w.cost*n*100)/100, mandays:div>0?f(w.unskilled*n/div):''};
 }
 const formName = () => section==='a'?'अ':'ब';
 const sectionWorks = () => S.master.works.filter(w=>w.form==='दोन्ही'||w.form===formName());
@@ -691,17 +701,22 @@ function drawStatus(){
   if(p) h+=`<div class="note">या ग्राम पंचायतीचा ${esc(m.fy)} चा आराखडा आधीच तयार आहे (आवृत्ती ${p.version}, शेवटचा बदल: ${esc(p.updatedBy)}, ${esc(p.updatedAt)}). नवीन आराखडा बनवता येणार नाही; यातच कामे वाढवा किंवा दुरुस्त करा.</div>`;
   if((p?p.version:0)!==S.base) h+='<div class="note">⚠ दुसऱ्या युजरने आराखडा बदलला आहे. "बदल रद्द करा" दाबून नवीन आराखडा लोड करा.</div>';
   if(S.dirty) h+='<div class="note">जतन न केलेले बदल आहेत. "आराखडा जतन करा" दाबा.</div>';
+  if(lastErr) h+=`<div class="errb">✖ जतन झाले नाही: ${esc(lastErr)}</div>`;
+  else if(lastSaved&&!S.dirty) h+=`<div class="okb">✔ जतन झाले - आवृत्ती ${esc(lastSaved.v)}, ${esc(lastSaved.t)}. सर्व बदल सर्व्हरवर सुरक्षित आहेत.</div>`;
   $('#status').innerHTML=h;
+  const sb=$('#saveBar'); sb.classList.toggle('hide',!S.dirty);
+  sb.innerHTML='<b>⚠ जतन न केलेले बदल आहेत - सेव्ह केल्याशिवाय सर्व्हरवर दिसणार नाहीत</b> <button id="sbSave">💾 सेव्ह करा</button>';
+  $('#sbSave').disabled=!m.editOpen; $('#sbSave').onclick=e=>busy(e.target,save);
   $('#save').textContent=p?'✔ बदल जतन करा':'✔ आराखडा तयार व जतन करा';
   $('#save').disabled=!m.editOpen;
   $('#dx').disabled=$('#dp').disabled=!p||S.dirty;
 }
 function calc(){
   if(!$('#cost'))return;
-  const r=amounts(combos.work.value,$('#qty').value);
+  const r=amounts(combos.work.value,$('#qty').value,combos.unit.value);
   const ok=r&&r.n>0, u=combos.unit.value, rs=v=>'₹'+v.toLocaleString('en-IN');
   $('#cost').value=ok?r.cost:''; $('#md').value=ok?r.mandays:'';
-  $('#how').textContent=ok?`किंमत: ${rs(r.w.cost)} × ${r.n} ${u} = ${rs(r.cost)} | अकुशल: ${rs(r.w.unskilled)} × ${r.n} = ${rs(r.unskilled)} | मनुष्य दिवस: ${rs(r.unskilled)} ÷ ${S.master.wage} = ${r.mandays}`:
+  $('#how').textContent=ok?`किंमत: ${rs(r.w.cost)} × ${r.n} ${u} = ${rs(r.cost)} | अकुशल: ${rs(r.w.unskilled)} × ${r.n} = ${rs(r.unskilled)} | मनुष्य दिवस: ${rs(r.unskilled)} ÷ ${r.div}${r.div!==S.master.wage?' (शेरा/Cost Basis)':''} = ${r.mandays}`:
     r?`दर: ${rs(r.w.cost)} प्रति ${u||'एकक'}`:'';
 }
 function resetItem(){
@@ -887,7 +902,7 @@ $('#bhuGo').onclick=async()=>{
 
 /* ---------- यादी ---------- */
 function addItem(){
-  const r=amounts(combos.work.value,$('#qty').value);
+  const r=amounts(combos.work.value,$('#qty').value,combos.unit.value);
   const lat=$('#lat').value.trim(), lng=$('#lng').value.trim(), qty=$('#qty').value;
   const isA=section==='a', name=isA?$('#bname').value.trim():'', spot=$('#place').value.trim();
   const place=isA?`${name}, ${spot}`:spot;
@@ -896,7 +911,7 @@ function addItem(){
     !combos.agency.value?'कार्यान्वयीन यंत्रणा निवडा.' : !r.w.units.includes(combos.unit.value)?'एकक निवडा.' : !(qty>0)?'संख्या / हे.आर भरा.' :
     ['नग','संख्या'].includes(combos.unit.value)&&qty%1!==0?combos.unit.value+' पूर्ण अंकात भरा.' :
     isA&&!name?'लाभार्थी नाव भरा.' : isA&&(!isMarathiName(name)||!textKey(name))?'लाभार्थीचे नाव फक्त मराठीत भरा (मराठी कीबोर्ड वापरा).' :
-    !(S.master.wage>0)?'मजुरी दर उपलब्ध नाही.' :
+    !(r.div>0)?'मजुरी दर उपलब्ध नाही.' :
     (!lat&&!lng)?'Lat./Long. भरा: "करंट लोकेशन", "नकाशावर निवडा" किंवा "स्वतः भरा" यापैकी एक दाबा.' : checkLL(lat,lng);
   if(err) return toast(err,true);
   const it={name,spot,ta:combos.ta.value,gp:combos.gp.value,type:r.w.type,work:r.w.name,workId:r.w.id,place,lat,lng,qty,unit:combos.unit.value,agency:combos.agency.value,cost:r.cost,mandays:r.mandays};
@@ -910,7 +925,7 @@ function addItem(){
   if(was>=0) S[section][was]=it; else S[section].push(it);
   resetItem();
   changed();
-  const msg=`✔ ${was>=0?`ओळ ${was+1} अद्ययावत झाली`:'काम यादीत जोडले'}: ${it.work} (प्रपत्र ${code}, एकूण कामे: ${S[section].length}). पुढील काम भरा; सर्व झाल्यावर शेवटी "आराखडा जतन करा" दाबा.`;
+  const msg=`✔ ${was>=0?`ओळ ${was+1} अद्ययावत झाली`:'काम यादीत जोडले'}: ${it.work} (प्रपत्र ${code}, एकूण कामे: ${S[section].length}). ⚠ हा बदल अजून जतन झालेला नाही - खालील 💾 सेव्ह करा बटण दाबा. पुढील काम भरा; सर्व झाल्यावर शेवटी "आराखडा जतन करा" दाबा.`;
   $('#addMsg').innerHTML=`<div class="ok" role="status">${esc(msg)}</div>`;
   $('#addMsg').scrollIntoView({block:'start',behavior:'smooth'});
 }
@@ -931,7 +946,7 @@ function drawTable(){
   let cost=0,days=0;
   const body=S[section].map((it,i)=>{
     /* चालू दराने आकडे दाखवा */
-    const r=amounts(it.workId,it.qty), c=r?r.cost:it.cost, d=r&&r.mandays!==''?r.mandays:it.mandays;
+    const r=amounts(it.workId,it.qty,it.unit), c=r?r.cost:it.cost, d=r&&r.mandays!==''?r.mandays:it.mandays;
     cost+=Number(c)||0; days+=Number(d)||0;
     const cells=[i+1,it.ta,it.gp,r?r.w.type:it.type,r?r.w.name:it.work,it.place,it.lat,it.lng,`${it.qty} ${it.unit||''}`,it.agency,c,d];
     return `<tr class="${r&&r.w.units.includes(it.unit)?'':'bad'}">${cells.map(v=>`<td>${esc(v)}</td>`).join('')}<td><button data-e="${i}">दुरुस्त</button><button class="plain" data-d="${i}">काढा</button></td></tr>`;
@@ -948,15 +963,19 @@ function saveFile(f){
   const a=Object.assign(document.createElement('a'),{href:url,download:f.name});
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),60000);
 }
-let cached=null;
+let cached=null, lastSaved=null, lastErr='';
 async function save(){
   if(!S.a.length&&!S.b.length) throw new Error('किमान एक काम जोडा.');
   if(!confirm(`प्रपत्र अ: ${S.a.length} कामे, प्रपत्र ब: ${S.b.length} कामे. जतन करायचे?`)) return;
   const key=draftKey();
-  const r=await api('savePlan',{fy:S.master.fy,baseVersion:S.base,a:S.a,b:S.b,sign:S.sign});
+  let r; lastErr='';
+  try{ r=await api('savePlan',{fy:S.master.fy,baseVersion:S.base,a:S.a,b:S.b,sign:S.sign}); }
+  catch(e){ lastErr=e.message; drawStatus(); $('#status').scrollIntoView({behavior:'smooth'}); throw e; }
   store.set(key,null); cached=null;
   await loadData();
-  toast('आराखडा जतन झाला. Excel / PDF डाउनलोड करताना ते तयार होण्यास थोडा वेळ लागतो.');
+  lastSaved={v:r.version,t:new Date().toLocaleString('en-IN')};
+  drawStatus(); $('#status').scrollIntoView({behavior:'smooth'});
+  toast('✔ आराखडा जतन झाला. Excel / PDF डाउनलोड करताना ते तयार होण्यास थोडा वेळ लागतो.');
 }
 async function download(kind){
   const dev=S.master.developer;
