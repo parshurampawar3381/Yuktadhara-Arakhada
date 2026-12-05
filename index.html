@@ -62,9 +62,10 @@ tr.bad td{background:#fff3b0}
 #map .cross{position:absolute;left:50%;top:50%;width:44px;height:44px;margin:-22px 0 0 -22px;z-index:500;pointer-events:none;display:none}
 #map .cross::before,#map .cross::after{content:'';position:absolute;background:#e11;box-shadow:0 0 0 1px #fff}
 #map .cross::before{left:21px;top:0;width:2px;height:44px}#map .cross::after{top:21px;left:0;height:2px;width:44px}
-#bhu{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:12px}
+#bhu{position:fixed;inset:0;z-index:95;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:12px}
 #bhu.hide{display:none}#bhu .box{background:#fff;border:2px solid #8c2f2c;padding:14px;max-width:460px;width:100%;max-height:90vh;overflow:auto}
-#mapBox{position:fixed;inset:0;z-index:60;background:#fff;display:flex;flex-direction:column}
+#admin .ll{color:#0645ad;text-decoration:underline;cursor:pointer;font-weight:bold}
+#mapBox{position:fixed;inset:0;z-index:85;background:#fff;display:flex;flex-direction:column}
 #map{flex:1}#mapBar{padding:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid #000}
 .hide{display:none!important}
 #logo{width:64px;height:64px;border:1px solid #000;cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
@@ -198,6 +199,19 @@ const backBar = (extra='') => `<div class="adbar"><button class="adBack">← म
 function adRender(html){
   $('#admin').innerHTML=html; $('#admin').scrollTop=0;
   $('#admin').querySelectorAll('.adBack').forEach(b=>b.onclick=()=>history.back());
+  llLinks();
+}
+/* अ‍ॅडमिन याद्यांतील Lat./Long. वर क्लिक केल्यास त्या कामाचे लोकेशन नकाशावर दिसते */
+function llLinks(){
+  $('#admin').querySelectorAll('table').forEach(t=>{
+    const hs=[...t.querySelectorAll('thead th')].map(x=>x.textContent.trim()), a=hs.indexOf('Lat.'), b=hs.indexOf('Long.');
+    if(a<0||b<0) return;
+    t.querySelectorAll('tbody tr').forEach(tr=>{
+      const ca=tr.children[a], cb=tr.children[b]; if(!ca||!cb||tr.children.length<hs.length) return;
+      const lat=ca.textContent.trim(), lng=cb.textContent.trim(); if(checkLL(lat,lng)) return;
+      [ca,cb].forEach(c=>{c.classList.add('ll');c.title='नकाशावर पहा';c.onclick=e=>{e.stopPropagation();openMap('view',{lat:+lat,lng:+lng});};});
+    });
+  });
 }
 function adClose(){ ad=null; $('#admin').innerHTML=''; $('#admin').classList.add('hide'); }
 function adShow(){ ad.view++; const top=ad.stack[ad.stack.length-1]; top.draw(); $('#admin').scrollTop=top.scroll||0; }
@@ -356,7 +370,8 @@ async function adEditItem(gpId,fy,sec,no){
   ${isA?field('eName','लाभार्थी नाव (मराठीत)','required'):''}${field('eSpot','स्थळ / ठिकाण (मराठीत)','required')}
   <div id="eAg"></div>${field('eQty','संख्या / हे.आर','required inputmode="decimal"')}
   ${field('eLat','Lat.','required inputmode="decimal"')}${field('eLng','Long.','required inputmode="decimal"')}
-  <div class="row"><button>💾 जतन करा</button><button type="button" class="plain adBack">रद्द</button></div></form></div>`);
+  <div class="row"><button>💾 जतन करा</button><button type="button" id="eMap" class="plain">🗺️ नकाशावर पहा</button><button type="button" class="plain adBack">रद्द</button></div></form></div>`);
+  $('#eMap').onclick=()=>{const la=$('#eLat').value.trim(),lo=$('#eLng').value.trim();const er=checkLL(la,lo);if(er) return toast(er,true);openMap('view',{lat:+la,lng:+lo});};
   let work=it.workId, unit=it.unit||'';
   const works=ref.works.filter(w=>w.form==='दोन्ही'||w.form===form);
   const ta=combo($('#eTa'),'तांत्रीक अधिकारी नाव',()=>opts(ref.tas.includes(it.ta)?ref.tas:ref.tas.concat(it.ta)));
@@ -393,7 +408,12 @@ async function drawTaluka(){
   <p style="text-align:center">आराखडा तयार केलेल्या ग्रामपंचायती: <b>${r.gpCount}</b> | कामे: अ <b>${r.a.length}</b>, ब <b>${r.b.length}</b> | एकूण किंमत: <b>₹${sum(all).toLocaleString('en-IN')}</b> | मनुष्य दिवस: <b>${md(all)}</b></p>
   <div class="row" style="justify-content:center"><button id="tX">⬇ तालुका Excel</button><button id="tP">⬇ तालुका PDF</button></div>
   <p style="text-align:center;font-size:15px">एका गावाचा आराखडा पाहण्यासाठी/बदलण्यासाठी: ओळीतील ग्रामपंचायतीच्या नावावर क्लिक करा.</p></div>
+  <div class="card"><h2>ग्रामपंचायतनिहाय आराखडे (क्लिक करून पाहा / बदला)</h2><div id="gpList"></div></div>
   ${tbl('प्रपत्र - अ (वैयक्तीक कामे)',r.a,'a')}${tbl('प्रपत्र - ब (सामुहिक कामे)',r.b,'b')}`);
+  {const g={};r.a.concat(r.b).forEach(x=>{const o=g[x.gpId]=g[x.gpId]||{gpId:x.gpId,gp:x.gp,a:0,b:0,cost:0,md:0};(r.a.includes(x)?o.a++:o.b++);o.cost+=x.cost;o.md+=x.mandays;});
+   const L=Object.values(g).sort((x,y)=>x.gp.localeCompare(y.gp,'mr'));
+   $('#gpList').innerHTML=L.length?`<div class="scroll"><table><thead><tr><th>ग्राम पंचायत</th><th>अ</th><th>ब</th><th>किंमत</th><th>मनुष्य दिवस</th></tr></thead><tbody>${L.map(o=>`<tr data-g="${esc(o.gpId)}" data-n="${esc(o.gp)}"><td style="cursor:pointer;color:#0645ad;text-decoration:underline">${esc(o.gp)}</td><td>${o.a}</td><td>${o.b}</td><td>${o.cost}</td><td>${o.md}</td></tr>`).join('')}</tbody></table></div>`:'<p>या तालुक्यात या वर्षाचा एकही आराखडा नाही.</p>';
+   $('#gpList').querySelectorAll('tr[data-g]').forEach(tr=>tr.onclick=()=>adPush(()=>showAdminPlan(tr.dataset.g,tr.dataset.n,{fy})));}
   $('#tTal').onchange=e=>{a.tTal=a.tal=e.target.value;adShow();};
   $('#tFy').onchange=e=>{a.tFy=e.target.value;adShow();};
   actionCells(null,'',fy,{a:r.a,b:r.b});
@@ -793,7 +813,7 @@ async function openMap(mode,start){
   const cx=document.querySelector('#map .cross'); if(cx) cx.style.display=mode==='view'?'none':'block';
   const has=mode==='cur'||!!start, drag=mode==='pick', onClick=ll=>{if(mapMode==='pick')mark(ll.lat,ll.lng);};
   try{
-    const key=S.master.mapsKey;
+    const key=S&&S.master&&S.master.mapsKey;
     if(key&&!gFailed){
       if(!window.google?.maps){
         await new Promise((ok,no)=>{window.gmReady=ok;loadTag('script',{src:`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&callback=gmReady&loading=async`}).catch(no);});
