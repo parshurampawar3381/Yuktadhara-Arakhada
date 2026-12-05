@@ -109,7 +109,7 @@ a.link{color:var(--accent);cursor:pointer;text-decoration:underline}
 </div>
 <div id="bhu" class="hide" role="dialog"><div class="box"><h2>भूनकाशा - गट क्रमांकावरून जागा</h2>
   <p id="bhuInfo"></p><label for="bhuGat">गट / सर्व्हे क्रमांक</label><input id="bhuGat" inputmode="numeric" autocomplete="off">
-  <ol style="text-align:left;line-height:1.5"><li>खालील बटण दाबा: गट क्रमांक कॉपी होऊन भूनकाशा नवीन टॅबमध्ये उघडेल.</li><li>तिथे जिल्हा/तालुका/गाव निवडा, गट क्रमांक टाका आणि नकाशा पाहून जागा ओळखा.</li><li>परत येऊन येथे नकाशा त्याच जागेवर न्या आणि <b>🎯 मध्यबिंदू घ्या</b> दाबा.</li></ol>
+  <ol style="text-align:left;line-height:1.5"><li>खालील बटण दाबा: भूनकाशा नवीन टॅबमध्ये उघडेल (गट क्रमांक कॉपी होतो).</li><li>उघडलेल्या भूनकाशा टॅबमध्ये <b>"भूनकाशा-आपोआप"</b> बुकमार्क दाबा: जिल्हा, तालुका, गाव निवडून गट शोधून नकाशा आपोआप उघडेल.</li><li>बुकमार्क एकदाच करायचा: <a id="bhuMark" href="#" style="font-weight:700">भूनकाशा-आपोआप</a> ही लिंक बुकमार्क बारवर ओढा (संगणक). मोबाईलवर: <button id="bhuCopy" class="plain" type="button">बुकमार्क कोड कॉपी करा</button> करून कोणत्याही बुकमार्कचा पत्ता (URL) म्हणून चिकटवा.</li><li>बुकमार्क नसल्यास तिथे जिल्हा/तालुका/गाव हाताने निवडा व गट चिकटवा.</li></ol>
   <div class="row"><button id="bhuGo">🗺️ गट कॉपी करा व भूनकाशा उघडा</button><button id="bhuX" class="plain">बंद</button></div></div></div>
 <div id="saveBar" class="hide"></div>
 <div id="msg" class="hide" role="status"></div>
@@ -890,14 +890,42 @@ $('#mapMe').onclick=async()=>{
 };
 $('#mapBhu').onclick=()=>{
   const gp=S&&S.master&&S.master.gp, g=combos.gp&&combos.gp.value;
-  $('#bhuInfo').innerHTML=`तालुका: <b>${esc((gp&&gp.taluka)||'-')}</b>, गाव: <b>${esc((gp&&gp.name)||'-')}</b>`;
+  $('#bhuInfo').innerHTML=`जिल्हा: <b>${esc((gp&&gp.district)||'-')}</b>, तालुका: <b>${esc((gp&&gp.taluka)||'-')}</b>, गाव: <b>${esc((gp&&gp.name)||'-')}</b>`;
   $('#bhu').classList.remove('hide');
 };
+const BHU_FN=function(){
+ var h=decodeURIComponent((location.hash||'').replace(/^#v=/,'')).split('|');
+ if(h.length<4||!document.getElementById('level_2')){alert('प्रथम युक्तधारा अ‍ॅपमधील "भूनकाशा उघडा" बटणाने हे पान उघडा.');return;}
+ var D=h[0],T=h[1],V=h[2],G=h[3];
+ var n=function(x){return String(x||'').replace(/^[\d\s]+/,'').replace(/[\s.()\-]/g,'');};
+ var wait=function(f,ok,ms){var t=0,iv=setInterval(function(){var r=f();if(r||(t+=200)>=ms){clearInterval(iv);ok(r);}},200);};
+ var find=function(id,w){var el=document.getElementById(id),o=el?[].slice.call(el.options):[],k=n(w);
+  var ex=o.filter(function(x){return n(x.text)===k;});if(ex.length)return ex[0];
+  var p=o.filter(function(x){var q=n(x.text);return q&&k&&(q.indexOf(k)===0||k.indexOf(q)===0);});return p.length===1?p[0]:null;};
+ var set=function(id,opt){var el=document.getElementById(id);el.value=opt.value;el.dispatchEvent(new Event('change'));};
+ var stop=function(m){alert('भूनकाशा: '+m+' कृपया हाताने निवडा. गट क्रमांक: '+G);};
+ wait(function(){return find('level_2',D);},function(o){
+  if(!o)return stop('जिल्हा सापडला नाही ('+D+').');set('level_2',o);
+  setTimeout(function(){wait(function(){return find('level_3',T);},function(o){
+   if(!o)return stop('तालुका सापडला नाही ('+T+').');set('level_3',o);
+   setTimeout(function(){wait(function(){return find('level_4',V);},function(o){
+    if(!o)return stop('गाव सापडले नाही ('+V+').');set('level_4',o);
+    setTimeout(function(){wait(function(){return document.getElementById('surveyNumber')&&document.getElementById('surveyNumber').options.length>0;},function(){
+     document.getElementById('surveyNo').value=G;document.getElementById('surveyDivButton').click();},15000);},500);
+   },8000);},800);
+  },8000);},800);
+ },8000);
+};
+const bhuCode=()=>'javascript:('+BHU_FN.toString().replace(/\s*\n\s*/g,' ')+')()';
+$('#bhuMark').setAttribute('href',bhuCode());
+$('#bhuMark').onclick=e=>{e.preventDefault();toast('ही लिंक बुकमार्क बारवर ओढा');};
+$('#bhuCopy').onclick=async()=>{try{await navigator.clipboard.writeText(bhuCode());toast('बुकमार्क कोड कॉपी झाला');}catch(e){toast('कॉपी झाले नाही',true);}};
 $('#bhuX').onclick=()=>$('#bhu').classList.add('hide');
 $('#bhuGo').onclick=async()=>{
   const gat=$('#bhuGat').value.trim();
   if(gat){try{await navigator.clipboard.writeText(gat);toast('गट क्रमांक कॉपी केला: '+gat);}catch(e){}}
-  window.open('https://mahabhunakasha.mahabhumi.gov.in/27/index.html','_blank','noopener');
+  const gp=S&&S.master&&S.master.gp||{};
+  window.open('https://mahabhunakasha.mahabhumi.gov.in/27/index.html#v='+encodeURIComponent([gp.district,gp.taluka,gp.name,gat].join('|')),'_blank','noopener');
 };
 
 /* ---------- यादी ---------- */
