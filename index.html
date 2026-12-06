@@ -374,9 +374,20 @@ async function adEditItem(gpId,fy,sec,no){
   <div id="eStatus"></div><form id="ef" class="grid" style="grid-template-columns:1fr"><div id="eTa"></div><div id="eWork"></div>
   ${isA?field('eName','लाभार्थी नाव (मराठीत)','required'):''}${field('eSpot','स्थळ / ठिकाण (मराठीत)','required')}
   <div id="eAg"></div>${field('eQty','संख्या / हे.आर','required inputmode="decimal"')}
-  ${field('eLat','Lat.','required inputmode="decimal"')}${field('eLng','Long.','required inputmode="decimal"')}
+  <h3>Lat. / Long. बदलण्याचे पर्याय</h3><div class="row loctabs" id="eTabs"><button type="button" data-m="cur">📍 करंट लोकेशन</button><button type="button" data-m="map">🗺️ नकाशावर निवडा</button><button type="button" data-m="man">✏️ स्वतः भरा</button></div>
+  ${field('eLat','Lat.','readonly required inputmode="decimal"')}${field('eLng','Long.','readonly required inputmode="decimal"')}<div id="eLlInfo" class="muted"></div>
   <div class="row"><button>💾 जतन करा</button><button type="button" id="eMap" class="plain">🗺️ नकाशावर पहा</button><button type="button" class="plain adBack">रद्द</button></div></form></div>`);
   $('#eMap').onclick=()=>{const la=$('#eLat').value.trim(),lo=$('#eLng').value.trim();const er=checkLL(la,lo);if(er) return toast(er,true);openMap('view',{lat:+la,lng:+lo});};
+  const eLL=()=>{const la=$('#eLat').value.trim(),lo=$('#eLng').value.trim();return checkLL(la,lo)?null:{lat:+la,lng:+lo};};
+  const eMode=m=>{document.querySelectorAll('#eTabs button').forEach(b=>b.classList.toggle('on',b.dataset.m===m));['eLat','eLng'].forEach(id=>{$('#'+id).readOnly=m!=='man';});};
+  eMode('map');
+  document.querySelectorAll('#eTabs button').forEach(b=>b.onclick=()=>{const m=b.dataset.m;eMode(m);
+    if(m==='cur'){llT=['eLat','eLng'];openMap('cur');}
+    else if(m==='map'){llT=['eLat','eLng'];openMap('pick',eLL());}
+    else {$('#eLlInfo').textContent='Lat. व Long. फक्त अंकात बदला; नंतर "जतन करा" दाबा.';$('#eLat').focus();}});
+  ['eLat','eLng'].forEach(id=>{const el=$('#'+id);
+    el.addEventListener('input',()=>{let seen=false;const c=digits(el.value).replace(/[^0-9.\-]/g,'').replace(/(?!^)-/g,'').replace(/\./g,()=>seen?'':(seen=true,'.'));if(c!==el.value)el.value=c;});
+    el.addEventListener('click',()=>{const p=eLL();if(!p)return;const man=!el.readOnly;if(man)return;llT=['eLat','eLng'];openMap('pick',p);});});
   let work=it.workId, unit=it.unit||'';
   const works=ref.works.filter(w=>w.form==='दोन्ही'||w.form===form);
   const ta=combo($('#eTa'),'तांत्रीक अधिकारी नाव',()=>opts(ref.tas));
@@ -588,7 +599,9 @@ const draftKey = () => `yd_draft_${S.master.gp.id}_${S.master.fy}`;
 const copy = o => JSON.parse(JSON.stringify(o));
 function fromServer(d){
   const p=d.plan, g=d.master.gp;
-  return { base:p?p.version:0, a:p?copy(p.a):[], b:p?copy(p.b):[],
+  const fix=l=>l.forEach(it=>{const w=d.master.works.find(x=>x.id===it.workId); if(w&&!w.units.includes(it.unit)) it.unit=w.units[0];});
+  const A=p?copy(p.a):[], B=p?copy(p.b):[]; fix(A); fix(B);
+  return { base:p?p.version:0, a:A, b:B,
     sign:p?p.sign:{grs:g.grs,officer:g.officer,sarpanch:g.sarpanch,mobile:g.mobile} };
 }
 async function loadData(){
@@ -742,7 +755,8 @@ function position(ms){
     navigator.geolocation.getCurrentPosition(ok,e=>no(new Error(e.code===1?'लोकेशन परवानगी द्या (browser settings).':'लोकेशन मिळाले नाही. GPS सुरू करून पुन्हा प्रयत्न करा.')),{enableHighAccuracy:true,timeout:ms||15000,maximumAge:0});
   });
 }
-function setLL(lat,lng){ $('#lat').value=(+lat).toFixed(6); $('#lng').value=(+lng).toFixed(6); }
+let llT=null; /* अ‍ॅडमिन बदल फॉर्ममध्ये नकाशा वापरताना लक्ष्य रकाने */
+function setLL(lat,lng){ const t=llT||['lat','lng']; $('#'+t[0]).value=(+lat).toFixed(6); $('#'+t[1]).value=(+lng).toFixed(6); }
 const digits=s=>s.replace(/[०-९]/g,d=>'0123456789'[d.charCodeAt(0)-0x966]);
 function readLL(){
   const la=parseFloat($('#lat').value), lo=parseFloat($('#lng').value);
@@ -767,7 +781,7 @@ function bindLocation(){
     const m=b.dataset.m; setMode(m);
     if(m==='cur') openMap('cur');
     else if(m==='map') openMap('pick',readLL());
-    else {$('#lat').value='';$('#lng').value='';$('#gpsInfo').textContent='Lat. व Long. स्वतः भरा (फक्त अंक). भरल्यावर बॉक्सवर क्लिक केल्यास नकाशा दिसेल.'; $('#lat').focus();}
+    else {if(editing<0||!readLL()){$('#lat').value='';$('#lng').value='';}$('#gpsInfo').textContent='Lat. व Long. स्वतः भरा (फक्त अंक). भरल्यावर बॉक्सवर क्लिक केल्यास नकाशा दिसेल.'; $('#lat').focus();}
   });
   /* अंक नसलेले अक्षर लगेच काढतो व संदेश देतो */
   [['lat','Lat.'],['lng','Long.']].forEach(([id,label])=>{
@@ -869,10 +883,10 @@ async function openMap(mode,start){
   }catch(e){toast(e.message,true);$('#mapBox').classList.add('hide');}
 }
 $('#mapOk').onclick=()=>{
-  if(picked){ setLL(picked.lat,picked.lng); $('#gpsInfo').textContent=mapMode==='cur'?'चालू लोकेशन घेतले'+(mapAcc?` (अचूकता सुमारे ${Math.round(mapAcc)} मी)`:''):'नकाशावरून निवडले'; }
-  $('#mapBox').classList.add('hide');
+  if(picked){ setLL(picked.lat,picked.lng); const gi=$('#gpsInfo'),msg=mapMode==='cur'?'चालू लोकेशन घेतले'+(mapAcc?` (अचूकता सुमारे ${Math.round(mapAcc)} मी)`:''):'नकाशावरून निवडले'; if(llT){const e=$('#eLlInfo'); if(e)e.textContent='✔ '+msg+'. जतन करा दाबल्यावरच बदल सेव्ह होईल.';} else if(gi) gi.textContent=msg; }
+  llT=null; $('#mapBox').classList.add('hide');
 };
-$('#mapCancel').onclick=()=>$('#mapBox').classList.add('hide');
+$('#mapCancel').onclick=()=>{llT=null;$('#mapBox').classList.add('hide');};
 /* नकाशा हलवून लाल + खूण इच्छित जागेवर आणा आणि मध्यबिंदू घ्या - बोटाने अचूक टॅप करण्यापेक्षा जास्त अचूक */
 $('#mapCenter').onclick=()=>{
   let c=null;
@@ -964,6 +978,7 @@ function editItem(i){
   ['lat','lng','qty'].forEach(k=>$('#'+k).value=it[k]);
   if(section==='a'){const p=it.name?it:splitPlace(it.place,'');$('#bname').value=p.name;$('#place').value=p.spot||'';}
   else $('#place').value=it.place;
+  setMode('map'); $('#gpsInfo').textContent='Lat./Long. बदलायचे असल्यास वरील 3 पैकी एक पर्याय दाबा किंवा बॉक्सवर क्लिक करा (सध्याचे ठिकाण नकाशावर दिसेल).';
   $('#add').textContent=`✔ ओळ ${i+1} अद्ययावत करा`; calc(); $('#item').scrollIntoView({behavior:'smooth'});
 }
 function drawTable(){
