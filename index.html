@@ -1012,7 +1012,15 @@ async function save(){
   if(!confirm(`प्रपत्र अ: ${S.a.length} कामे, प्रपत्र ब: ${S.b.length} कामे. जतन करायचे?`)) return;
   const key=draftKey();
   let r; lastErr='';
-  try{ r=await api('savePlan',{fy:S.master.fy,baseVersion:S.base,a:S.a,b:S.b,sign:S.sign}); }
+  try{
+    try{ r=await api('savePlan',{fy:S.master.fy,baseVersion:S.base,a:S.a,b:S.b,sign:S.sign}); }
+    catch(e){
+      if(e.code!=='CONFLICT') throw e;
+      const d=await api('data'), p=d.plan;
+      if(!p||!confirm(`हा आराखडा ${p.updatedBy||'दुसऱ्या युजरने'} यांनी ${p.updatedAt||''} ला बदलला आहे.\n\nOK = तुमचे बदल ठेवून जतन करा (त्यांचे बदल बदलले जातील)\nरद्द = जतन करू नका (तुमचे बदल मसुद्यात राहतील)`)) throw e;
+      r=await api('savePlan',{fy:S.master.fy,baseVersion:p.version,a:S.a,b:S.b,sign:S.sign});
+    }
+  }
   catch(e){ lastErr=e.message; drawStatus(); $('#status').scrollIntoView({behavior:'smooth'}); throw e; }
   store.set(key,null); cached=null;
   await loadData();
