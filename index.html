@@ -125,7 +125,7 @@ a.link{color:var(--accent);cursor:pointer;text-decoration:underline}
 /* अ‍ॅप इन्स्टॉल (PWA) */
 (()=>{
   const box=document.getElementById('install'), text=document.getElementById('installText'), btn=document.getElementById('installBtn');
-  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(()=>{});
+  if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
   document.getElementById('installSkip').onclick=()=>box.classList.add('hide');
   if(matchMedia('(display-mode: standalone)').matches||navigator.standalone) return;
   const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -147,6 +147,45 @@ a.link{color:var(--accent);cursor:pointer;text-decoration:underline}
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
+const APP_VERSION = 25;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
+/* ---------- स्वयं-तपासणी: जुनी फाईल/कॅशे असल्यास आपोआप ताजे करतो ---------- */
+function hardReload(){
+  try{ const t=+sessionStorage.getItem('yd_hr')||0; if(Date.now()-t<90000) return showFix(); sessionStorage.setItem('yd_hr',String(Date.now())); }catch(e){}
+  (async()=>{
+    try{ const rs=await navigator.serviceWorker.getRegistrations(); await Promise.all(rs.map(r=>r.unregister())); }catch(e){}
+    try{ const ks=await caches.keys(); await Promise.all(ks.map(k=>caches.delete(k))); }catch(e){}
+    const u=new URL(location.href); u.searchParams.set('r',Date.now()); location.replace(u.toString());
+  })();
+}
+function showFix(){
+  if(document.getElementById('fixBar')) return;
+  const d=document.createElement('div'); d.id='fixBar';
+  d.style.cssText='position:fixed;left:0;right:0;top:0;z-index:300;background:#8c2f2c;color:#fff;padding:10px;text-align:center';
+  d.innerHTML='⚠ अ‍ॅपमध्ये अडचण आली आहे. <button type="button" id="fixBtn" style="margin-left:8px">🔄 अ‍ॅप ताजे करा</button>';
+  document.body.appendChild(d);
+  d.querySelector('#fixBtn').onclick=()=>{ try{sessionStorage.removeItem('yd_hr');}catch(e){} hardReload(); };
+}
+let lastFresh=0;
+async function freshCheck(force){
+  if(!force&&Date.now()-lastFresh<600000) return true;
+  lastFresh=Date.now();
+  try{
+    const c=new AbortController(), tm=setTimeout(()=>c.abort(),5000);
+    const r=await fetch(location.pathname+'?cb='+Date.now(),{cache:'no-store',signal:c.signal}); clearTimeout(tm);
+    const m=/const APP_VERSION\s*=\s*(\d+)/.exec(await r.text());
+    if(m&&+m[1]>APP_VERSION){ hardReload(); return false; }
+  }catch(e){}
+  return true;
+}
+let errSent=0;
+function reportErr(msg){
+  if(errSent++>=3||!API_URL.startsWith('https://')) return;
+  try{ fetch(API_URL,{method:'POST',body:JSON.stringify({action:'clientError',cv:APP_VERSION,msg:String(msg),ua:navigator.userAgent})}).catch(()=>{}); }catch(e){}
+}
+window.addEventListener('error',e=>{ if(e.message&&/Script error|ResizeObserver/.test(e.message)) return; reportErr((e.message||'error')+' @'+(e.filename||'').split('/').pop()+':'+e.lineno); freshCheck(true).then(ok=>{ if(ok) showFix(); }); });
+window.addEventListener('unhandledrejection',e=>{ const r=e.reason; if(r&&r.code) return; reportErr('promise: '+(r&&r.message||r)); });
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) freshCheck(); });
+freshCheck(true);
 const API_URL = 'https://script.google.com/macros/s/AKfycbztgH-9pM4RFy3FoPgSPZeJIsuDtAtaVjFKjLE73bFN-bnSDuP6JJ6Iv8oXMtTXnBMi/exec';
 /* ================================================== */
 
@@ -169,12 +208,13 @@ async function api(action, body={}){
   if(!API_URL.startsWith('https://')) throw new Error('index.html मध्ये API_URL भरलेली नाही.');
   let res;
   try{
-    const r = await fetch(API_URL,{method:'POST',body:JSON.stringify({action,token,...(body.pin!==undefined&&ad&&ad.uid?{uid:ad.uid}:{}),...body})});
+    const r = await fetch(API_URL,{method:'POST',body:JSON.stringify({action,cv:APP_VERSION,token,...(body.pin!==undefined&&ad&&ad.uid?{uid:ad.uid}:{}),...body})});
     res = await r.json();
   }catch(e){ throw new Error('सर्व्हरशी संपर्क झाला नाही. इंटरनेट व Web App URL तपासा.'); }
   if(!res.ok){
     const err=new Error(res.error); err.code=res.code;
     if(res.code==='AUTH'){ signOut(); }
+    if(res.code==='OLD'){ hardReload(); }
     throw err;
   }
   return res.data;
@@ -498,6 +538,7 @@ function showLogin(){
   <div class="row"><button>लॉगिन करा</button></div></form>
   <div class="row"><a class="link" id="toReg" tabindex="0">नवीन युजर नोंदणी</a> | <a class="link" id="toFp" tabindex="0">User ID / पासवर्ड विसरलात?</a></div></div>`;
   $('#f').onsubmit=e=>{e.preventDefault(); busy(e.submitter,async()=>{
+    if(!(await freshCheck(true))) return;
     token=(await api('login',{userId:$('#uid').value,password:$('#pw').value})).token;
     store.set('yd_token',token); await loadData();
   });};
