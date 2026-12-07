@@ -638,7 +638,7 @@ document.addEventListener('visibilitychange',refresh);
 /* रोप / कि.मी. / रनिंग मीटर: मनुष्य दिवस = अकुशल रक्कम × संख्या ÷ (Works शीट G रकान्यातील आकडा); इतर: ÷ मजुरी दर */
 const SPECIAL_UNITS=['रोप','रोपे','किमी','रनिंगमीटर','रनिंगमी','रमी'];
 const unitKey=u=>String(u==null?'':u).replace(/[\s.]/g,'');
-const divisorFor=(w,unit,wage)=>w.divisor>0&&SPECIAL_UNITS.includes(unitKey(unit))?w.divisor:wage;
+const divisorFor=(w,unit,wage)=>wage; /* सर्व कामांसाठी: अकुशल ÷ मजुरी × संख्या */
 function amounts(workId, qty, unit){
   const m=S.master, w=m.works.find(x=>x.id===workId);
   if(!w) return null;
