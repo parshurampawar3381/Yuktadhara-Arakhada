@@ -147,7 +147,7 @@ a.link{color:var(--accent);cursor:pointer;text-decoration:underline}
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
-const APP_VERSION = 25;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
+const APP_VERSION = 27;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
 /* ---------- स्वयं-तपासणी: जुनी फाईल/कॅशे असल्यास आपोआप ताजे करतो ---------- */
 function hardReload(){
   try{ const t=+sessionStorage.getItem('yd_hr')||0; if(Date.now()-t<90000) return showFix(); sessionStorage.setItem('yd_hr',String(Date.now())); }catch(e){}
@@ -368,7 +368,7 @@ async function showAdminPlan(gpId,who,state){
    <div class="row" style="justify-content:center">${r.years.length>1?r.years.map(y=>`<button class="${y===p.fy?'':'plain'}" data-fy="${esc(y)}">${esc(y)}</button>`).join(''):''}</div>
    <div class="row" style="justify-content:center"><button id="adX">⬇ Excel</button><button id="adP">⬇ PDF</button></div></div>
   <div class="card"><div class="row" style="justify-content:center"><button id="adDelPlan" class="plain">🗑 हा संपूर्ण आराखडा हटवा</button></div></div>
-  ${section('प्रपत्र - अ (वैयक्तीक कामे)',p.a,'लाभार्थी नाव/स्थळ / ठिकाण','a')}${section('प्रपत्र - ब (सामुहिक कामे)',p.b,'स्थळ / ठिकाण','b')}`);
+  ${section('प्रपत्र - अ (वैयक्तीक कामे)',p.a,'लाभार्थी नाव','a')}${section('प्रपत्र - ब (सामुहिक कामे)',p.b,'स्थळ / ठिकाण','b')}`);
   actionCells(p,gpId,p.fy);
   $('#adDelPlan').onclick=e=>busy(e.target,async()=>{
     if(!confirm(`"${p.gp}" चा ${p.fy} चा संपूर्ण आराखडा कायमचा हटवायचा?`)) return;
@@ -412,7 +412,7 @@ async function adEditItem(gpId,fy,sec,no){
   const isA=sec==='a', form=isA?'अ':'ब';
   adRender(`${backBar()}<div class="card narrow"><h2>काम बदला - ${esc(p.gp)} (प्रपत्र ${form}, ओळ ${no})</h2>
   <div id="eStatus"></div><form id="ef" class="grid" style="grid-template-columns:1fr"><div id="eTa"></div><div id="eWork"></div>
-  ${isA?field('eName','लाभार्थी नाव (इंग्रजीत)','required autocapitalize="words"'):''}${field('eSpot','स्थळ / ठिकाण (मराठीत)','required')}
+  ${isA?field('eName','लाभार्थी नाव (इंग्रजीत)','required autocapitalize="words"'):field('eSpot','स्थळ / ठिकाण (मराठीत)','required')}
   <div id="eAg"></div>${field('eQty','संख्या / हे.आर','required inputmode="decimal"')}
   <h3>Lat. / Long. बदलण्याचे पर्याय</h3><div class="row loctabs" id="eTabs"><button type="button" data-m="cur">📍 करंट लोकेशन</button><button type="button" data-m="map">🗺️ नकाशावर निवडा</button><button type="button" data-m="man">✏️ स्वतः भरा</button></div>
   ${field('eLat','Lat.','readonly required inputmode="decimal"')}${field('eLng','Long.','readonly required inputmode="decimal"')}<div id="eLlInfo" class="muted"></div>
@@ -434,16 +434,16 @@ async function adEditItem(gpId,fy,sec,no){
   const wk=combo($('#eWork'),'प्रस्तावित कामाचे नाव',()=>works.map(w=>({value:w.id,label:w.name})),id=>{work=id;const w=works.find(x=>x.id===id);unit=w&&w.units.includes(unit)?unit:(w?w.units[0]:'');});
   const ag=combo($('#eAg'),'कार्यान्वयीन यंत्रणा',()=>opts(ref.agencies));
   ta.set(it.ta); wk.set(it.workId); ag.set(it.agency);
-  if(isA) $('#eName').value=it.name||''; $('#eSpot').value=isA?it.spot||'':it.place||'';
+  if(isA) $('#eName').value=it.name||''; else $('#eSpot').value=it.place||'';
   $('#eQty').value=it.qty; $('#eLat').value=it.lat; $('#eLng').value=it.lng;
   $('#ef').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{ try{
     const lat=$('#eLat').value.trim(), lng=$('#eLng').value.trim(), err=checkLL(lat,lng);
     if(err) throw new Error(err);
     if(!ta.value||!wk.value||!ag.value) throw new Error('तांत्रीक अधिकारी, काम व यंत्रणा निवडा.');
-    const spot=$('#eSpot').value.trim(), name=isA?nameEn_($('#eName').value.trim()):'';
+    const spot=isA?'':$('#eSpot').value.trim(), name=isA?nameEn_($('#eName').value.trim()):'';
     if(isA&&!isEnglishName_(name)) throw new Error('लाभार्थीचे नाव इंग्रजी अक्षरांत (A-Z) भरा.');
     const w=works.find(x=>x.id===work);
-    const n={...it,ta:ta.value,workId:work,work:w.name,type:w.type,unit:w.units.includes(unit)?unit:w.units[0],agency:ag.value,qty:$('#eQty').value,lat,lng,name,spot,place:isA?`${name}, ${spot}`:spot};
+    const n={...it,ta:ta.value,workId:work,work:w.name,type:w.type,unit:w.units.includes(unit)?unit:w.units[0],agency:ag.value,qty:$('#eQty').value,lat,lng,name,spot,place:isA?name:spot};
     p[sec][no-1]=n;
     const sv=await api('adminSavePlan',{pin:a.pin,gpId,fy,baseVersion:p.version,a:p.a,b:p.b}); a.flash={t:`✔ ओळ ${no} जतन झाली (आवृत्ती ${sv.version}). बदल सर्व्हरवर सुरक्षित आहेत.`}; history.back();
   }catch(er){ $('#eStatus').innerHTML=`<div class="errb">✖ जतन झाले नाही: ${esc(er.message)}</div>`; $('#eStatus').scrollIntoView({behavior:'smooth'}); throw er; }
@@ -459,7 +459,7 @@ async function drawTaluka(){
   const tas=[...new Set([...(r.tas||[]),...r.a.concat(r.b).map(x=>x.ta)].filter(Boolean))].sort((x,y)=>x.localeCompare(y,'mr'));
   const ta=tas.includes(a.tTa)?a.tTa:''; if(ta){ r.a=r.a.filter(x=>x.ta===ta); r.b=r.b.filter(x=>x.ta===ta); r.gpCount=new Set(r.a.concat(r.b).map(x=>x.gpId)).size; }
   const H=['अ.क्र.','तांत्रीक अधिकारी नाव','ग्राम पंचायत नाव','कामाचा प्रकार','प्रस्तावित कामांचे नाव','स्थळ / ठिकाण','Lat.','Long.','संख्या / हे.आर','कार्यान्वयीन यंत्रणा','अंदाजीत किमंत','मनुष्य दिवस'];
-  const tbl=(t,items,sec)=>`<div class="card" data-sec="${sec}"><h2>${t}: ${items.length}</h2>${adTable(H,items.map((x,i)=>[i+1,x.ta,x.gp,x.type,x.work,x.place,x.lat,x.lng,`${x.qty} ${x.unit||''}`,x.agency,x.cost,x.mandays]),'या प्रपत्रात काम नाही')}</div>`;
+  const tbl=(t,items,sec)=>`<div class="card" data-sec="${sec}"><h2>${t}: ${items.length}</h2>${adTable(H.map((h,i)=>i===5&&sec==='a'?'लाभार्थी नाव':h),items.map((x,i)=>[i+1,x.ta,x.gp,x.type,x.work,x.place,x.lat,x.lng,`${x.qty} ${x.unit||''}`,x.agency,x.cost,x.mandays]),'या प्रपत्रात काम नाही')}</div>`;
   const sum=l=>l.reduce((t,x)=>t+x.cost,0), md=l=>l.reduce((t,x)=>t+x.mandays,0), all=r.a.concat(r.b);
   adRender(`${backBar()}<div class="card"><h2>तालुकानिहाय एकत्रित आराखडा</h2>
   <div class="grid"><div><label for="tTal">तालुका</label><select id="tTal">${ts.map(t=>`<option${t===tal?' selected':''}>${esc(t)}</option>`).join('')}</select></div>
@@ -663,6 +663,7 @@ function translit_(text) {
         if (c === 'क' && ch[i + 1] === '्' && ch[i + 2] === 'ष') { syl = 'ksh'; i += 2; }
         else if (c === 'ज' && ch[i + 1] === '्' && ch[i + 2] === 'ञ') { syl = 'dny'; i += 2; }
         else syl = TR_CONS_[c];
+        if (c === 'व') syl = '\u0001';   /* v/w नंतर ठरवतो */
         var nx = ch[i + 1];
         if (nx === '्') { U.push({ c: syl, v: '', h: true }); i += 2; continue; }                 /* हलंत: स्वर नाही */
         if (nx !== undefined && TR_SIGN_[nx] !== undefined) { U.push({ c: syl, v: TR_SIGN_[nx] }); i += 2; continue; }
@@ -684,6 +685,8 @@ function translit_(text) {
       var u = U[k], p = U[k - 1], n = U[k + 1];
       if (u.inh && !u.conj && p.v && n.v && n.c !== '' && !n.h) u.v = '';
     }
+    /* व: शब्दाच्या सुरुवातीला/शेवटी v (Vijay, Jadhav), इ/ई/ए नंतर v (Nagevadi), मधे w (Pawar, Sawant, Wadi) */
+    U.forEach(function (u, k) { if (u.c === '\u0001') u.c = (k === 0 || k === U.length - 1 || /^(i|e|ai)$/.test(u.v)) ? 'v' : 'w'; });
     var s = U.map(function (u) { return u.c + u.v; }).join('');
     out.push(s.charAt(0).toUpperCase() + s.slice(1));
   });
@@ -692,17 +695,44 @@ function translit_(text) {
 
 /* ---------- लाभार्थीचे नाव: इंग्रजीत साठवणे व सारखे नाव ओळखणे ---------- */
 var NAME_HON_ = ['shri', 'shree', 'sri', 'shrimati', 'smt', 'sau', 'saou', 'kum', 'ku', 'kai', 'late', 'mr', 'mrs', 'miss', 'ms'];
+/* ---------- नावांचे प्रमाण स्पेलिंग (Pawar/Pavar/Powar -> Pawar) ---------- */
+var NAME_STD_ = ['Pawar', 'Patil', 'Jadhav', 'Shinde', 'Gaikwad', 'Bhosale', 'Kadam', 'Salunkhe', 'Chavan', 'Deshmukh', 'Shelar', 'Nikam', 'Sawant', 'Kamble', 'Lokhande',
+  'Jagtap', 'Dhumal', 'Thorat', 'Waghmare', 'Bhise', 'Shirke', 'Phadtare', 'Yadav', 'Kharat', 'Mohite', 'Jagdale', 'Ghadge', 'Londhe', 'Pisal', 'Bagal', 'Bhandare', 'Kolekar',
+  'Sutar', 'Shendge', 'Kumbhar', 'Gurav', 'Nalawade', 'Awale', 'Sonawane', 'Ghorpade', 'Surve', 'Mhaske', 'Dalvi', 'Magar', 'Waghmode', 'Khandekar', 'Kokate', 'Yewale', 'Bandgar',
+  'Gawade', 'Gawali', 'Shirsat', 'Kulkarni', 'Joshi', 'Deshpande', 'Mulik', 'Bhoite', 'Wagh', 'Dhawale', 'Lonkar', 'Mahadik', 'Pandhare', 'Sapkal', 'Tarate', 'Zende', 'Zhende',
+  'Ramesh', 'Suresh', 'Mahesh', 'Dinesh', 'Rajesh', 'Ganesh', 'Sachin', 'Santosh', 'Sandip', 'Sanjay', 'Amol', 'Nitin', 'Prakash', 'Dattatray', 'Balasaheb', 'Shivaji', 'Sambhaji',
+  'Dnyaneshwar', 'Pandurang', 'Vitthal', 'Tukaram', 'Namdev', 'Eknath', 'Maruti', 'Hanumant', 'Shankar', 'Parshuram', 'Ashok', 'Appaso', 'Baban', 'Jotiba', 'Kisan', 'Laxman',
+  'Madhukar', 'Pravin', 'Sudam', 'Yashwant', 'Dhananjay', 'Rajaram', 'Ramchandra', 'Bapurao', 'Shamrao', 'Sitaram', 'Chandrakant', 'Bhagwan', 'Sadashiv', 'Vasant', 'Raghunath', 'Narayan'];
+var NAME_STD_MAP_ = null;
+var NAME_STD_FIX_ = { shri: 'Shri', shree: 'Shri', sri: 'Shri', sau: 'Sau', saou: 'Sau', smt: 'Smt', shrimati: 'Smt', kai: 'Kai', ku: 'Kum', kum: 'Kum' };
+function nameStdToken_(t) {
+  var core = t.replace(/[.]+$/, ''), dot = core.length !== t.length ? '.' : '', lc = core.toLowerCase();
+  if (NAME_STD_FIX_[lc]) return NAME_STD_FIX_[lc] + dot;
+  if (core.length === 1) return core.toUpperCase() + dot;
+  if (!NAME_STD_MAP_) { NAME_STD_MAP_ = {}; NAME_STD_.forEach(function (n) { var k = nameSkel_(n); if (k.length >= 3 && !NAME_STD_MAP_[k]) NAME_STD_MAP_[k] = n; }); }
+  var k = nameSkel_(lc), std = k.length >= 3 ? NAME_STD_MAP_[k] : null;
+  return (std || core.charAt(0).toUpperCase() + core.slice(1).toLowerCase()) + dot;
+}
+/** टोकन-निहाय प्रमाण स्पेलिंग + मोठे/लहान अक्षर नीट */
+function nameStd_(s) {
+  return String(s || '').split(/(\s+)/).map(function (t) { return /^\s*$/.test(t) || !/[A-Za-z]/.test(t) ? t : (/^[A-Za-z.'()\-]+$/.test(t) ? nameStdToken_(t) : t); }).join('');
+}
+
 /** देवनागरी असेल तर जशीच्या तशी रोमन अक्षरांत (स्पेलिंग न बदलता); इंग्रजी असेल तर फक्त जास्तीची जागा काढतो */
 function nameEn_(s) {
   s = String(s || '').replace(/\s+/g, ' ').trim();
   if (/[ऀ-ॿ]/.test(s)) s = translit_(s).replace(/\s+/g, ' ').trim();
-  return s;
+  return nameStd_(s);
 }
 function isEnglishName_(s) { return /^[A-Za-z][A-Za-z .'()\-]*$/.test(s) && (s.match(/[A-Za-z]/g) || []).length >= 2; }
 function nameSkel_(t) {
   t = t.toLowerCase().replace(/w/g, 'v').replace(/z/g, 'j').replace(/q/g, 'k').replace(/x/g, 'ks')
     .replace(/chh/g, 'c').replace(/ch/g, 'c').replace(/(s|k|g|b|j|t|d|p)h/g, '$1').replace(/[aeiouy]/g, '').replace(/(.)\1+/g, '$1');
   return t;
+}
+/** स्वरांसहित ध्वन्यात्मक किल्ली (Aivaji = Aiwaji = Aywaji) */
+function nameKey2_(t) {
+  return t.toLowerCase().replace(/w/g, 'v').replace(/y/g, 'i').replace(/ee/g, 'i').replace(/oo/g, 'u').replace(/aa/g, 'a').replace(/z/g, 'j').replace(/(.)\1+/g, '$1').replace(/(s|k|g|b|j|t|d|p|c)h/g, '$1');
 }
 function nameTokens_(s) {
   return nameEn_(s).toLowerCase().split(/[^a-z]+/).filter(function (t) { return t.length > 1 && NAME_HON_.indexOf(t) < 0; })
@@ -743,7 +773,7 @@ async function loadData(){
   showDeveloper(d.master.developer);
   S={user:d.user,master:d.master,plan:d.plan,history:d.history||[],...fromServer(d),dirty:false};
   const dr=store.get(draftKey());
-  if(dr&&dr.base===S.base){Object.assign(S,dr,{dirty:true});S.a.forEach(x=>{const w=splitPlace(x.place,x.name),n=nameEn_(w.name);x.name=n;x.place=w.spot?n+', '+w.spot:n;});toast('आधीचा जतन न केलेला मसुदा उघडला आहे.');}
+  if(dr&&dr.base===S.base){Object.assign(S,dr,{dirty:true});S.a.forEach(x=>{const w=splitPlace(x.place,x.name),n=nameEn_(w.name);x.name=n;x.spot='';x.place=n;});toast('आधीचा जतन न केलेला मसुदा उघडला आहे.');}
   else if(dr){store.set(draftKey(),null);toast('आराखडा सर्व्हरवर बदलला असल्याने जुना मसुदा काढला.',true);}
   section='a'; editing=-1; showPlan();
   clearInterval(timer); timer=setInterval(refresh,60000);
@@ -795,7 +825,7 @@ function showPlan(){
   <div class="card"><h2 id="formTitle"></h2><div id="addMsg"></div>
    <form id="item" novalidate><div class="grid">
     <div id="cGp"></div><div id="cTa"></div><div id="cType"></div><div id="cWork"></div>
-    <div><label for="place" id="placeLabel"></label><input id="place" lang="mr" maxlength="90" autocomplete="off"></div>
+    <div id="placeBox"><label for="place" id="placeLabel"></label><input id="place" lang="mr" maxlength="90" autocomplete="off"></div>
     <div id="cAg"></div><div id="cUnit"></div>
     ${field('qty','संख्या / हे.आर','type="number" min="0" step="any" inputmode="decimal"')}
     <div id="nameBox">${field('bname','लाभार्थी नाव (इंग्रजीत)','lang="en" maxlength="100" autocomplete="off" autocapitalize="words" placeholder="e.g. Ram Shankar Pawar"')}<p class="muted" style="margin:0 0 8px">मराठीत टाइप केले तरी इंग्रजीत बदलले जाईल; स्पेलिंग तपासा.</p></div>
@@ -873,7 +903,7 @@ function resetItem(){
   if(S.master.taLocked) combos.ta.set(S.master.tas[0]);
   if(S.master.agencies.length===1) combos.agency.set(S.master.agencies[0]);
   $('#formTitle').textContent=section==='a'?'प्रस्तावित नविन वैयक्तीक कामे (प्रपत्र - अ)':'प्रस्तावित नविन सामुहिक कामे (प्रपत्र - ब)';
-  $('#nameBox').classList.toggle('hide',section!=='a');
+  $('#nameBox').classList.toggle('hide',section!=='a'); $('#placeBox').classList.toggle('hide',section==='a');
   $('#placeLabel').textContent='स्थळ / ठिकाण (मराठीत)';
   $('#add').textContent='+ काम यादीत जोडा'; $('#gpsInfo').textContent=''; $('#how').textContent=''; $('#addMsg').innerHTML='';
   setMode('');
@@ -1080,10 +1110,10 @@ $('#bhuGo').onclick=async()=>{
 function addItem(){
   const r=amounts(combos.work.value,$('#qty').value,combos.unit.value);
   const lat=$('#lat').value.trim(), lng=$('#lng').value.trim(), qty=$('#qty').value;
-  const isA=section==='a', name=isA?nameEn_($('#bname').value.trim()):'', spot=$('#place').value.trim();
-  const place=isA?`${name}, ${spot}`:spot;
+  const isA=section==='a', name=isA?nameEn_($('#bname').value.trim()):'', spot=isA?'':$('#place').value.trim();
+  const place=isA?name:spot;
   const err = !combos.gp.value?'ग्राम पंचायत निवडा.' : !combos.ta.value?'तांत्रीक अधिकारी निवडा.' : !r?'प्रस्तावित काम निवडा.' :
-    !spot?'स्थळ / ठिकाण भरा.' : !isMarathiPlace(spot)?'स्थळ / ठिकाण मराठीत भरा (मराठी कीबोर्ड वापरा).' :
+    !isA&&!spot?'स्थळ / ठिकाण भरा.' : !isA&&!isMarathiPlace(spot)?'स्थळ / ठिकाण मराठीत भरा (मराठी कीबोर्ड वापरा).' :
     !combos.agency.value?'कार्यान्वयीन यंत्रणा निवडा.' : !r.w.units.includes(combos.unit.value)?'एकक निवडा.' : !(qty>0)?'संख्या / हे.आर भरा.' :
     ['नग','संख्या'].includes(combos.unit.value)&&qty%1!==0?combos.unit.value+' पूर्ण अंकात भरा.' :
     isA&&!name?'लाभार्थी नाव भरा.' : isA&&!isEnglishName_(name)?'लाभार्थीचे नाव इंग्रजी अक्षरांत (A-Z) भरा.' :
@@ -1110,8 +1140,7 @@ function editItem(i){
   combos.ta.set(S.master.taLocked?S.master.tas[0]:it.ta); combos.type.set(it.type); combos.work.set(it.workId); combos.agency.set(it.agency);
   const w=S.master.works.find(x=>x.id===it.workId); combos.unit.set(it.unit||(w?w.units[0]:''));
   ['lat','lng','qty'].forEach(k=>$('#'+k).value=it[k]);
-  if(section==='a'){const p=it.name?it:splitPlace(it.place,'');$('#bname').value=p.name;$('#place').value=p.spot||'';}
-  else $('#place').value=it.place;
+  if(section==='a'){const p=it.name?it:splitPlace(it.place,'');$('#bname').value=p.name;$('#place').value='';} else $('#place').value=it.place||'';
   setMode('map'); $('#gpsInfo').textContent='Lat./Long. बदलायचे असल्यास वरील 3 पैकी एक पर्याय दाबा किंवा बॉक्सवर क्लिक करा (सध्याचे ठिकाण नकाशावर दिसेल).';
   $('#add').textContent=`✔ ओळ ${i+1} अद्ययावत करा`; calc(); $('#item').scrollIntoView({behavior:'smooth'});
 }
@@ -1119,7 +1148,7 @@ function drawTable(){
   if(!$('#table'))return;
   const g=S.master.gp, isA=section==='a';
   $('#title').innerHTML=`विकसित भारत - रोजगार व आजीविका हमी मिशन (ग्रामिण)<br>विकसित ग्राम पंचायत प्लॅनिंग (VGPP) तालुका :${esc(g.taluka)} जिल्हा- ${esc(g.district)}<br>${isA?'प्रस्तावित नविन वैयक्तीक कामे (प्रपत्र - अ)':'प्रस्तावित नविन सामुहिक कामे (प्रपत्र - ब)'}`;
-  const heads=['अ.क्र.','तांत्रीक अधिकारी नाव','ग्राम पंचायत नाव','कामाचा प्रकार','प्रस्तावित कामांचे नाव',isA?'लाभार्थी नाव/स्थळ / ठिकाण':'स्थळ / ठिकाण','Lat.','Long.','संख्या / हे.आर','कार्यान्वयीन यंत्रणा','अंदाजीत किमंत','मनुष्य दिवस','कृती'];
+  const heads=['अ.क्र.','तांत्रीक अधिकारी नाव','ग्राम पंचायत नाव','कामाचा प्रकार','प्रस्तावित कामांचे नाव',isA?'लाभार्थी नाव':'स्थळ / ठिकाण','Lat.','Long.','संख्या / हे.आर','कार्यान्वयीन यंत्रणा','अंदाजीत किमंत','मनुष्य दिवस','कृती'];
   let cost=0,days=0;
   const body=S[section].map((it,i)=>{
     /* चालू दराने आकडे दाखवा */
