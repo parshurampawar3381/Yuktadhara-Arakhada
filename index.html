@@ -147,7 +147,7 @@ a.link{color:var(--accent);cursor:pointer;text-decoration:underline}
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
-const APP_VERSION = 24;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
+const APP_VERSION = 25;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
 /* ---------- स्वयं-तपासणी: जुनी फाईल/कॅशे असल्यास आपोआप ताजे करतो ---------- */
 function hardReload(){
   try{ const t=+sessionStorage.getItem('yd_hr')||0; if(Date.now()-t<90000) return showFix(); sessionStorage.setItem('yd_hr',String(Date.now())); }catch(e){}
@@ -412,7 +412,7 @@ async function adEditItem(gpId,fy,sec,no){
   const isA=sec==='a', form=isA?'अ':'ब';
   adRender(`${backBar()}<div class="card narrow"><h2>काम बदला - ${esc(p.gp)} (प्रपत्र ${form}, ओळ ${no})</h2>
   <div id="eStatus"></div><form id="ef" class="grid" style="grid-template-columns:1fr"><div id="eTa"></div><div id="eWork"></div>
-  ${isA?field('eName','लाभार्थी नाव (मराठीत)','required'):''}${field('eSpot','स्थळ / ठिकाण (मराठीत)','required')}
+  ${isA?field('eName','लाभार्थी नाव (इंग्रजीत)','required autocapitalize="words"'):''}${field('eSpot','स्थळ / ठिकाण (मराठीत)','required')}
   <div id="eAg"></div>${field('eQty','संख्या / हे.आर','required inputmode="decimal"')}
   <h3>Lat. / Long. बदलण्याचे पर्याय</h3><div class="row loctabs" id="eTabs"><button type="button" data-m="cur">📍 करंट लोकेशन</button><button type="button" data-m="map">🗺️ नकाशावर निवडा</button><button type="button" data-m="man">✏️ स्वतः भरा</button></div>
   ${field('eLat','Lat.','readonly required inputmode="decimal"')}${field('eLng','Long.','readonly required inputmode="decimal"')}<div id="eLlInfo" class="muted"></div>
@@ -440,7 +440,8 @@ async function adEditItem(gpId,fy,sec,no){
     const lat=$('#eLat').value.trim(), lng=$('#eLng').value.trim(), err=checkLL(lat,lng);
     if(err) throw new Error(err);
     if(!ta.value||!wk.value||!ag.value) throw new Error('तांत्रीक अधिकारी, काम व यंत्रणा निवडा.');
-    const spot=$('#eSpot').value.trim(), name=isA?$('#eName').value.trim():'';
+    const spot=$('#eSpot').value.trim(), name=isA?nameEn_($('#eName').value.trim()):'';
+    if(isA&&!isEnglishName_(name)) throw new Error('लाभार्थीचे नाव इंग्रजी अक्षरांत (A-Z) भरा.');
     const w=works.find(x=>x.id===work);
     const n={...it,ta:ta.value,workId:work,work:w.name,type:w.type,unit:w.units.includes(unit)?unit:w.units[0],agency:ag.value,qty:$('#eQty').value,lat,lng,name,spot,place:isA?`${name}, ${spot}`:spot};
     p[sec][no-1]=n;
@@ -628,21 +629,106 @@ function splitPlace(place, name) {
 }
 /* काम आधीच दिले आहे का: list मधील तोच प्रपत्र + तेच काम + तेच नाव (अ) / ठिकाण (ब) */
 function findDuplicate(list, section, it, mode) {
-  var who = function (x) { return textKey(section === 'अ' ? splitPlace(x.place, x.name).name : x.place, mode); };
+  var who = function (x) { return section === 'अ' ? splitPlace(x.place, x.name).name : textKey(x.place, mode); };
   var key = who(it);
   for (var i = 0; i < list.length; i++) {
     var x = list[i];
-    if (x && (x.workId === it.workId || x.work === it.work) && who(x) === key) return i;
+    if (!x || !(x.workId === it.workId || x.work === it.work)) continue;
+    if (section === 'अ' ? sameName_(who(x), key) : who(x) === key) return i;
   }
   return -1;
 }
-function duplicateText(section, it, where) {
-  var who = section === 'अ' ? '"' + splitPlace(it.place, it.name).name + '" या लाभार्थ्याला "' + it.work + '" हे काम आधीच दिले आहे (' + where + '). दुसरे काम निवडा.'
-    : '"' + it.place + '" या ठिकाणी "' + it.work + '" हे काम आधीच घेतले आहे (' + where + '). ठिकाण बदला किंवा दुसरे काम निवडा.';
-  return who;
+function duplicateText(section, it, where, other) {
+  if (section === 'अ') {
+    var nm = nameEn_(splitPlace(it.place, it.name).name), on = other ? nameEn_(splitPlace(other.place, other.name).name) : '';
+    return '"' + nm + '" या लाभार्थ्याला "' + it.work + '" हे काम आधीच दिले आहे (' + where + (on ? ': "' + on + '"' : '') + '). एका लाभार्थ्याला एका आर्थिक वर्षात एकच काम मिळते. नावात बदल (स्पेलिंग, आडनाव आधी-नंतर) करून तेच काम पुन्हा देता येत नाही - कृपया नावात बदल करू नका.';
+  }
+  return '"' + it.place + '" या ठिकाणी "' + it.work + '" हे काम आधीच घेतले आहे (' + where + '). ठिकाण बदला किंवा दुसरे काम निवडा.';
+}
+/* ग्राम पंचायतीचे नाव: मराठी + इंग्रजी (रोमन). GP शीटच्या J रकान्यात ("English Name") अ‍ॅडमिनने लिहिले तर तेच, नाहीतर आपोआप लिप्यंतर. */
+var TR_CONS_ = { 'क': 'k', 'ख': 'kh', 'ग': 'g', 'घ': 'gh', 'ङ': 'n', 'च': 'ch', 'छ': 'chh', 'ज': 'j', 'झ': 'jh', 'ञ': 'n', 'ट': 't', 'ठ': 'th', 'ड': 'd', 'ढ': 'dh', 'ण': 'n',
+  'त': 't', 'थ': 'th', 'द': 'd', 'ध': 'dh', 'न': 'n', 'प': 'p', 'फ': 'ph', 'ब': 'b', 'भ': 'bh', 'म': 'm', 'य': 'y', 'र': 'r', 'ल': 'l', 'व': 'v', 'श': 'sh', 'ष': 'sh', 'स': 's', 'ह': 'h', 'ळ': 'l' };
+var TR_VOW_ = { 'अ': 'a', 'आ': 'a', 'इ': 'i', 'ई': 'i', 'उ': 'u', 'ऊ': 'u', 'ए': 'e', 'ऐ': 'ai', 'ओ': 'o', 'औ': 'au', 'ऑ': 'o', 'ऋ': 'ru' };
+var TR_SIGN_ = { 'ा': 'a', 'ि': 'i', 'ी': 'i', 'ु': 'u', 'ू': 'u', 'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', 'ॉ': 'o', 'ृ': 'ru' };
+var TR_DIG_ = { '०': '0', '१': '1', '२': '2', '३': '3', '४': '4', '५': '5', '६': '6', '७': '7', '८': '8', '९': '9' };
+function translit_(text) {
+  var out = [];
+  String(text || '').split(/(\s+)/).forEach(function (w) {
+    if (/^\s*$/.test(w)) { out.push(w); return; }
+    var U = [], i = 0, ch = w.split('');
+    while (i < ch.length) {
+      var c = ch[i];
+      if (TR_CONS_[c] !== undefined) {
+        var syl;
+        if (c === 'क' && ch[i + 1] === '्' && ch[i + 2] === 'ष') { syl = 'ksh'; i += 2; }
+        else if (c === 'ज' && ch[i + 1] === '्' && ch[i + 2] === 'ञ') { syl = 'dny'; i += 2; }
+        else syl = TR_CONS_[c];
+        var nx = ch[i + 1];
+        if (nx === '्') { U.push({ c: syl, v: '', h: true }); i += 2; continue; }                 /* हलंत: स्वर नाही */
+        if (nx !== undefined && TR_SIGN_[nx] !== undefined) { U.push({ c: syl, v: TR_SIGN_[nx] }); i += 2; continue; }
+        U.push({ c: syl, v: 'a', inh: true, conj: ch[i - 1] === '्' }); i++;                       /* मूळ 'अ' */
+        continue;
+      }
+      if (TR_VOW_[c] !== undefined) { U.push({ c: '', v: TR_VOW_[c] }); i++; continue; }
+      if (c === 'ं' || c === 'ँ') { U.push({ c: 'n', v: '' }); i++; continue; }
+      if (c === 'ः') { U.push({ c: 'h', v: '' }); i++; continue; }
+      if (TR_DIG_[c] !== undefined) { U.push({ c: TR_DIG_[c], v: '' }); i++; continue; }
+      if (c === '्' || c === '़' || c === '\u200d' || c === '\u200c') { i++; continue; }
+      U.push({ c: c, v: '' }); i++;
+    }
+    /* शेवटचा 'अ' काढतो (क्ष/त्र सारख्या जोडाक्षराच्या शेवटी ठेवतो) */
+    var last = U[U.length - 1];
+    if (last && last.inh && !last.conj && U.length > 1 && w.slice(-1) !== 'ा') last.v = '';
+    /* मधला 'अ': आधीच्या व नंतरच्या अक्षराला स्वर असेल तर काढतो (परशुराम -> Parshuram, नामदेव -> Namdev) */
+    for (var k = 1; k < U.length - 1; k++) {
+      var u = U[k], p = U[k - 1], n = U[k + 1];
+      if (u.inh && !u.conj && p.v && n.v && n.c !== '' && !n.h) u.v = '';
+    }
+    var s = U.map(function (u) { return u.c + u.v; }).join('');
+    out.push(s.charAt(0).toUpperCase() + s.slice(1));
+  });
+  return out.join('');
+}
+
+/* ---------- लाभार्थीचे नाव: इंग्रजीत साठवणे व सारखे नाव ओळखणे ---------- */
+var NAME_HON_ = ['shri', 'shree', 'sri', 'shrimati', 'smt', 'sau', 'saou', 'kum', 'ku', 'kai', 'late', 'mr', 'mrs', 'miss', 'ms'];
+/** देवनागरी असेल तर जशीच्या तशी रोमन अक्षरांत (स्पेलिंग न बदलता); इंग्रजी असेल तर फक्त जास्तीची जागा काढतो */
+function nameEn_(s) {
+  s = String(s || '').replace(/\s+/g, ' ').trim();
+  if (/[ऀ-ॿ]/.test(s)) s = translit_(s).replace(/\s+/g, ' ').trim();
+  return s;
+}
+function isEnglishName_(s) { return /^[A-Za-z][A-Za-z .'()\-]*$/.test(s) && (s.match(/[A-Za-z]/g) || []).length >= 2; }
+function nameSkel_(t) {
+  t = t.toLowerCase().replace(/w/g, 'v').replace(/z/g, 'j').replace(/q/g, 'k').replace(/x/g, 'ks')
+    .replace(/chh/g, 'c').replace(/ch/g, 'c').replace(/(s|k|g|b|j|t|d|p)h/g, '$1').replace(/[aeiouy]/g, '').replace(/(.)\1+/g, '$1');
+  return t;
+}
+function nameTokens_(s) {
+  return nameEn_(s).toLowerCase().split(/[^a-z]+/).filter(function (t) { return t.length > 1 && NAME_HON_.indexOf(t) < 0; })
+    .map(nameSkel_).filter(function (t) { return t; });
+}
+function editDist1_(a, b) {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  var i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++;
+  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1);
+  return (a.length > b.length ? a.slice(i + 1) === b.slice(i) : b.slice(i + 1) === a.slice(i));
+}
+function tokMatch_(a, b) { return a === b || (a.length >= 4 && b.length >= 4 && editDist1_(a, b)); }
+/** स्पेलिंगमधील फरक, आडनाव आधी/नंतर, मधले/वडिलांचे नाव सुटले तरी तोच लाभार्थी ओळखतो */
+function sameName_(a, b) {
+  var A = nameTokens_(a), B = nameTokens_(b);
+  if (!A.length || !B.length) return false;
+  if (A.length === 1 && B.length === 1) return tokMatch_(A[0], B[0]);
+  var S = A.length <= B.length ? A : B, L = (S === A ? B : A).slice(), n = 0;
+  if (S.length < 2) return false;
+  S.forEach(function (t) { for (var k = 0; k < L.length; k++) if (tokMatch_(t, L[k])) { L.splice(k, 1); n++; return; } });
+  return n === S.length;
 }
 
 /* ---------- आराखडा ---------- */
+document.addEventListener('focusout',e=>{ const t=e.target; if(t&&(t.id==='bname'||t.id==='eName')&&t.value) t.value=nameEn_(t.value); });
 const draftKey = () => `yd_draft_${S.master.gp.id}_${S.master.fy}`;
 const copy = o => JSON.parse(JSON.stringify(o));
 function fromServer(d){
@@ -657,7 +743,7 @@ async function loadData(){
   showDeveloper(d.master.developer);
   S={user:d.user,master:d.master,plan:d.plan,history:d.history||[],...fromServer(d),dirty:false};
   const dr=store.get(draftKey());
-  if(dr&&dr.base===S.base){Object.assign(S,dr,{dirty:true});toast('आधीचा जतन न केलेला मसुदा उघडला आहे.');}
+  if(dr&&dr.base===S.base){Object.assign(S,dr,{dirty:true});S.a.forEach(x=>{const w=splitPlace(x.place,x.name),n=nameEn_(w.name);x.name=n;x.place=w.spot?n+', '+w.spot:n;});toast('आधीचा जतन न केलेला मसुदा उघडला आहे.');}
   else if(dr){store.set(draftKey(),null);toast('आराखडा सर्व्हरवर बदलला असल्याने जुना मसुदा काढला.',true);}
   section='a'; editing=-1; showPlan();
   clearInterval(timer); timer=setInterval(refresh,60000);
@@ -712,7 +798,7 @@ function showPlan(){
     <div><label for="place" id="placeLabel"></label><input id="place" lang="mr" maxlength="90" autocomplete="off"></div>
     <div id="cAg"></div><div id="cUnit"></div>
     ${field('qty','संख्या / हे.आर','type="number" min="0" step="any" inputmode="decimal"')}
-    <div id="nameBox">${field('bname','लाभार्थी नाव (मराठीत)','lang="mr" maxlength="100" autocomplete="off" placeholder="उदा. राम शंकर पवार"')}</div>
+    <div id="nameBox">${field('bname','लाभार्थी नाव (इंग्रजीत)','lang="en" maxlength="100" autocomplete="off" autocapitalize="words" placeholder="e.g. Ram Shankar Pawar"')}<p class="muted" style="margin:0 0 8px">मराठीत टाइप केले तरी इंग्रजीत बदलले जाईल; स्पेलिंग तपासा.</p></div>
     ${field('cost','अंदाजीत किमंत (आपोआप)','readonly')}${field('md','मनुष्य दिवस (आपोआप)','readonly')}
    </div>
    <p id="how" aria-live="polite"></p>
@@ -994,13 +1080,13 @@ $('#bhuGo').onclick=async()=>{
 function addItem(){
   const r=amounts(combos.work.value,$('#qty').value,combos.unit.value);
   const lat=$('#lat').value.trim(), lng=$('#lng').value.trim(), qty=$('#qty').value;
-  const isA=section==='a', name=isA?$('#bname').value.trim():'', spot=$('#place').value.trim();
+  const isA=section==='a', name=isA?nameEn_($('#bname').value.trim()):'', spot=$('#place').value.trim();
   const place=isA?`${name}, ${spot}`:spot;
   const err = !combos.gp.value?'ग्राम पंचायत निवडा.' : !combos.ta.value?'तांत्रीक अधिकारी निवडा.' : !r?'प्रस्तावित काम निवडा.' :
     !spot?'स्थळ / ठिकाण भरा.' : !isMarathiPlace(spot)?'स्थळ / ठिकाण मराठीत भरा (मराठी कीबोर्ड वापरा).' :
     !combos.agency.value?'कार्यान्वयीन यंत्रणा निवडा.' : !r.w.units.includes(combos.unit.value)?'एकक निवडा.' : !(qty>0)?'संख्या / हे.आर भरा.' :
     ['नग','संख्या'].includes(combos.unit.value)&&qty%1!==0?combos.unit.value+' पूर्ण अंकात भरा.' :
-    isA&&!name?'लाभार्थी नाव भरा.' : isA&&(!isMarathiName(name)||!textKey(name))?'लाभार्थीचे नाव फक्त मराठीत भरा (मराठी कीबोर्ड वापरा).' :
+    isA&&!name?'लाभार्थी नाव भरा.' : isA&&!isEnglishName_(name)?'लाभार्थीचे नाव इंग्रजी अक्षरांत (A-Z) भरा.' :
     !(r.div>0)?'मजुरी दर उपलब्ध नाही.' :
     (!lat&&!lng)?'Lat./Long. भरा: "करंट लोकेशन", "नकाशावर निवडा" किंवा "स्वतः भरा" यापैकी एक दाबा.' : checkLL(lat,lng);
   if(err) return toast(err,true);
@@ -1008,9 +1094,9 @@ function addItem(){
   /* दुहेरी काम तपासणी (दुरुस्त होत असलेली ओळ वगळून) */
   const code=isA?'अ':'ब', mode=S.master.nameMatch;
   const j=findDuplicate(S[section].map((x,i)=>i===editing?null:x),code,it,mode);
-  if(j>=0) return toast(duplicateText(code,it,'ओळ '+(j+1)),true);
+  if(j>=0) return toast(duplicateText(code,it,'ओळ '+(j+1),S[section][j]),true);
   const past=S.history.filter(h=>h.section===code), k=S.master.allYears?findDuplicate(past,code,it,mode):-1;
-  if(k>=0) return toast(duplicateText(code,it,'वर्ष '+past[k].fy),true);
+  if(k>=0) return toast(duplicateText(code,it,'वर्ष '+past[k].fy,past[k]),true);
   const was=editing;
   if(was>=0) S[section][was]=it; else S[section].push(it);
   resetItem();
