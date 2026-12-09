@@ -147,7 +147,7 @@ a.link{color:var(--accent);cursor:pointer;text-decoration:underline}
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
-const APP_VERSION = 27;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
+const APP_VERSION = 28;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
 /* ---------- स्वयं-तपासणी: जुनी फाईल/कॅशे असल्यास आपोआप ताजे करतो ---------- */
 function hardReload(){
   try{ const t=+sessionStorage.getItem('yd_hr')||0; if(Date.now()-t<90000) return showFix(); sessionStorage.setItem('yd_hr',String(Date.now())); }catch(e){}
@@ -455,14 +455,19 @@ async function drawTaluka(){
   adRender(`${backBar()}<div class="card narrow">लोड होत आहे...</div>`);
   let r; try{ r=await api('adminTaluka',{pin:a.pin,taluka:tal,fy}); }catch(e){ if(cur()){toast(e.message,true);} return; }
   if(!cur()) return;
+  const tas=[...new Set([...(r.tas||[]),...r.a.concat(r.b).map(x=>x.ta)].filter(Boolean))].sort((x,y)=>x.localeCompare(y,'mr'));
+  const ta=tas.includes(a.tTa)?a.tTa:''; if(ta){ r.a=r.a.filter(x=>x.ta===ta); r.b=r.b.filter(x=>x.ta===ta); r.gpCount=new Set(r.a.concat(r.b).map(x=>x.gpId)).size; }
   const H=['अ.क्र.','तांत्रीक अधिकारी नाव','ग्राम पंचायत नाव','कामाचा प्रकार','प्रस्तावित कामांचे नाव','स्थळ / ठिकाण','Lat.','Long.','संख्या / हे.आर','कार्यान्वयीन यंत्रणा','अंदाजीत किमंत','मनुष्य दिवस'];
   const tbl=(t,items,sec)=>`<div class="card" data-sec="${sec}"><h2>${t}: ${items.length}</h2>${adTable(H,items.map((x,i)=>[i+1,x.ta,x.gp,x.type,x.work,x.place,x.lat,x.lng,`${x.qty} ${x.unit||''}`,x.agency,x.cost,x.mandays]),'या प्रपत्रात काम नाही')}</div>`;
   const sum=l=>l.reduce((t,x)=>t+x.cost,0), md=l=>l.reduce((t,x)=>t+x.mandays,0), all=r.a.concat(r.b);
   adRender(`${backBar()}<div class="card"><h2>तालुकानिहाय एकत्रित आराखडा</h2>
   <div class="grid"><div><label for="tTal">तालुका</label><select id="tTal">${ts.map(t=>`<option${t===tal?' selected':''}>${esc(t)}</option>`).join('')}</select></div>
-  <div><label for="tFy">आर्थिक वर्ष</label><select id="tFy">${r.years.map(y=>`<option${y===fy?' selected':''}>${esc(y)}</option>`).join('')}</select></div></div>
+  <div><label for="tFy">आर्थिक वर्ष</label><select id="tFy">${r.years.map(y=>`<option${y===fy?' selected':''}>${esc(y)}</option>`).join('')}</select></div>
+  <div><label for="tTa">तांत्रिक अधिकारी (त्यांचे आराखडे / ग्रामपंचायती)</label><select id="tTa"><option value="">सर्व तांत्रिक अधिकारी (${tas.length})</option>${tas.map(t=>`<option${t===ta?' selected':''}>${esc(t)}</option>`).join('')}</select></div></div>
   <p style="text-align:center">आराखडा तयार केलेल्या ग्रामपंचायती: <b>${r.gpCount}</b> | कामे: अ <b>${r.a.length}</b>, ब <b>${r.b.length}</b> | एकूण किंमत: <b>₹${sum(all).toLocaleString('en-IN')}</b> | मनुष्य दिवस: <b>${md(all)}</b></p>
-  <div class="row" style="justify-content:center"><button id="tX">⬇ तालुका Excel</button><button id="tP">⬇ तालुका PDF</button></div>
+  <div class="row" style="justify-content:center"><button id="tX">⬇ एकत्रित Excel</button><button id="tP">⬇ एकत्रित PDF</button></div>
+  <div class="row" style="justify-content:center"><button id="tGX" class="plain">⬇ ग्रामपंचायतनिहाय सारांश Excel</button><button id="tGP" class="plain">⬇ ग्रामपंचायतनिहाय सारांश PDF</button></div>
+  <div class="row" style="justify-content:center"><button id="tWX" class="plain">⬇ कामनिहाय एकूण Excel</button><button id="tWP" class="plain">⬇ कामनिहाय एकूण PDF</button></div>
   <p style="text-align:center;font-size:15px">एका गावाचा आराखडा पाहण्यासाठी/बदलण्यासाठी: ओळीतील ग्रामपंचायतीच्या नावावर क्लिक करा.</p></div>
   <div class="card"><h2>ग्रामपंचायतनिहाय आराखडे (क्लिक करून पाहा / बदला)</h2><div id="gpList"></div></div>
   ${tbl('प्रपत्र - अ (वैयक्तीक कामे)',r.a,'a')}${tbl('प्रपत्र - ब (सामुहिक कामे)',r.b,'b')}`);
@@ -470,13 +475,15 @@ async function drawTaluka(){
    const L=Object.values(g).sort((x,y)=>x.gp.localeCompare(y.gp,'mr'));
    $('#gpList').innerHTML=L.length?`<div class="scroll"><table><thead><tr><th>ग्राम पंचायत</th><th>अ</th><th>ब</th><th>किंमत</th><th>मनुष्य दिवस</th></tr></thead><tbody>${L.map(o=>`<tr data-g="${esc(o.gpId)}" data-n="${esc(o.gp)}"><td style="cursor:pointer;color:#0645ad;text-decoration:underline">${esc(o.gp)}</td><td>${o.a}</td><td>${o.b}</td><td>${o.cost}</td><td>${o.md}</td></tr>`).join('')}</tbody></table></div>`:'<p>या तालुक्यात या वर्षाचा एकही आराखडा नाही.</p>';
    $('#gpList').querySelectorAll('tr[data-g]').forEach(tr=>tr.onclick=()=>adPush(()=>showAdminPlan(tr.dataset.g,tr.dataset.n,{fy})));}
-  $('#tTal').onchange=e=>{a.tTal=a.tal=e.target.value;adShow();};
+  $('#tTal').onchange=e=>{a.tTal=a.tal=e.target.value;a.tTa='';adShow();};
   $('#tFy').onchange=e=>{a.tFy=e.target.value;adShow();};
+  $('#tTa').onchange=e=>{a.tTa=e.target.value;adShow();};
   actionCells(null,'',fy,{a:r.a,b:r.b});
   document.querySelectorAll('#admin [data-sec] tbody tr').forEach(tr=>{const td=tr.children[2]; if(td&&tr.children.length>3){td.style.cursor='pointer';td.style.textDecoration='underline';td.onclick=()=>{const gp=td.textContent;const g=a.data.gps.find(x=>x.name===gp);if(g)adPush(()=>showAdminPlan(g.gpId,gp,{fy}));};}});
-  const get=async kind=>{const f=await api('adminTalukaFiles',{pin:a.pin,taluka:tal,fy,kind});saveFile(f[kind]);};
+  const get=async kind=>{const f=await api('adminTalukaFiles',{pin:a.pin,taluka:tal,fy,kind,ta});saveFile(f.excel||f.pdf);};
   $('#tX').onclick=e=>busy(e.target,()=>get('excel'));
   $('#tP').onclick=e=>busy(e.target,()=>get('pdf'));
+  [['tGX','gpExcel'],['tGP','gpPdf'],['tWX','workExcel'],['tWP','workPdf']].forEach(([id,k])=>$('#'+id).onclick=e=>busy(e.target,()=>get(k)));
 }
 
 /* ---------- शोधता येणारा dropdown ---------- */
