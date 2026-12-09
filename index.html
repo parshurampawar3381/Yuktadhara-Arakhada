@@ -147,7 +147,7 @@ a.link{color:var(--accent);cursor:pointer;text-decoration:underline}
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
-const APP_VERSION = 28;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
+const APP_VERSION = 24;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
 /* ---------- स्वयं-तपासणी: जुनी फाईल/कॅशे असल्यास आपोआप ताजे करतो ---------- */
 function hardReload(){
   try{ const t=+sessionStorage.getItem('yd_hr')||0; if(Date.now()-t<90000) return showFix(); sessionStorage.setItem('yd_hr',String(Date.now())); }catch(e){}
@@ -480,7 +480,7 @@ async function drawTaluka(){
   $('#tTa').onchange=e=>{a.tTa=e.target.value;adShow();};
   actionCells(null,'',fy,{a:r.a,b:r.b});
   document.querySelectorAll('#admin [data-sec] tbody tr').forEach(tr=>{const td=tr.children[2]; if(td&&tr.children.length>3){td.style.cursor='pointer';td.style.textDecoration='underline';td.onclick=()=>{const gp=td.textContent;const g=a.data.gps.find(x=>x.name===gp);if(g)adPush(()=>showAdminPlan(g.gpId,gp,{fy}));};}});
-  const get=async kind=>{const f=await api('adminTalukaFiles',{pin:a.pin,taluka:tal,fy,kind,ta});saveFile(f.excel||f.pdf);};
+  const get=async kind=>{const f=await api('adminTalukaFiles',{pin:a.pin,taluka:tal,fy,kind,ta}); if(f.kind!==kind) throw new Error('Apps Script चा कोड जुना आहे: Code.gs व Excel.gs बदलून Deploy → New version करा (मार्गदर्शक पाहा).'); saveFile(f.excel||f.pdf);};
   $('#tX').onclick=e=>busy(e.target,()=>get('excel'));
   $('#tP').onclick=e=>busy(e.target,()=>get('pdf'));
   [['tGX','gpExcel'],['tGP','gpPdf'],['tWX','workExcel'],['tWP','workPdf']].forEach(([id,k])=>$('#'+id).onclick=e=>busy(e.target,()=>get(k)));
