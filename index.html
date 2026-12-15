@@ -147,7 +147,7 @@ a.link{color:var(--accent);cursor:pointer;text-decoration:underline}
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
-const APP_VERSION = 29;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
+const APP_VERSION = 30;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
 /* ---------- स्वयं-तपासणी: जुनी फाईल/कॅशे असल्यास आपोआप ताजे करतो ---------- */
 function hardReload(){
   try{ const t=+sessionStorage.getItem('yd_hr')||0; if(Date.now()-t<90000) return showFix(); sessionStorage.setItem('yd_hr',String(Date.now())); }catch(e){}
@@ -416,7 +416,7 @@ async function adEditItem(gpId,fy,sec,no){
   adRender(`${backBar()}<div class="card narrow"><h2>काम बदला - ${esc(p.gp)} (प्रपत्र ${form}, ओळ ${no})</h2>
   <div id="eStatus"></div><form id="ef" class="grid" style="grid-template-columns:1fr"><div id="eTa"></div><div id="eWork"></div>
   ${isA?field('eName','लाभार्थी नाव (इंग्रजीत)','required autocapitalize="words"'):field('eSpot','स्थळ / ठिकाण (मराठीत)','required')}
-  <div id="eAg"></div>${field('eQty','संख्या / हे.आर','required inputmode="decimal"')}${field('eMoja','महसुली गाव (मौजा)','maxlength="60"')}${field('eThirav','या कामाचा वेगळा ठराव क्रमांक/दिनांक (असल्यास)','maxlength="80"')}
+  <div id="eAg"></div>${field('eQty','संख्या / हे.आर','required inputmode="decimal"')}${field('eMoja','महसुली गाव (मौजा)','maxlength="60"')}
   <h3>Lat. / Long. बदलण्याचे पर्याय</h3><div class="row loctabs" id="eTabs"><button type="button" data-m="cur">📍 करंट लोकेशन</button><button type="button" data-m="map">🗺️ नकाशावर निवडा</button><button type="button" data-m="man">✏️ स्वतः भरा</button></div>
   ${field('eLat','Lat.','readonly required inputmode="decimal"')}${field('eLng','Long.','readonly required inputmode="decimal"')}<div id="eLlInfo" class="muted"></div>
   <div class="row"><button>💾 जतन करा</button><button type="button" id="eMap" class="plain">🗺️ नकाशावर पहा</button><button type="button" class="plain adBack">रद्द</button></div></form></div>`);
@@ -438,7 +438,7 @@ async function adEditItem(gpId,fy,sec,no){
   const ag=combo($('#eAg'),'कार्यान्वयीन यंत्रणा',()=>opts(ref.agencies));
   ta.set(it.ta); wk.set(it.workId); ag.set(it.agency);
   if(isA) $('#eName').value=it.name||''; else $('#eSpot').value=it.place||'';
-  $('#eMoja').value=it.moja||''; $('#eThirav').value=it.thirav||''; $('#eQty').value=it.qty; $('#eLat').value=it.lat; $('#eLng').value=it.lng;
+  $('#eMoja').value=it.moja||''; $('#eQty').value=it.qty; $('#eLat').value=it.lat; $('#eLng').value=it.lng;
   $('#ef').onsubmit=e=>{e.preventDefault();busy(e.submitter,async()=>{ try{
     const lat=$('#eLat').value.trim(), lng=$('#eLng').value.trim(), err=checkLL(lat,lng);
     if(err) throw new Error(err);
@@ -446,7 +446,7 @@ async function adEditItem(gpId,fy,sec,no){
     const spot=isA?'':$('#eSpot').value.trim(), name=isA?nameEn_($('#eName').value.trim()):'';
     if(isA&&!isEnglishName_(name)) throw new Error('लाभार्थीचे नाव इंग्रजी अक्षरांत (A-Z) भरा.');
     const w=works.find(x=>x.id===work);
-    const n={...it,ta:ta.value,workId:work,work:w.name,type:w.type,unit:w.units.includes(unit)?unit:w.units[0],agency:ag.value,qty:$('#eQty').value,lat,lng,name,spot,place:isA?name:spot,moja:$('#eMoja').value.trim(),thirav:$('#eThirav').value.trim()};
+    const n={...it,ta:ta.value,workId:work,work:w.name,type:w.type,unit:w.units.includes(unit)?unit:w.units[0],agency:ag.value,qty:$('#eQty').value,lat,lng,name,spot,place:isA?name:spot,moja:$('#eMoja').value.trim()};
     p[sec][no-1]=n;
     const sv=await api('adminSavePlan',{pin:a.pin,gpId,fy,baseVersion:p.version,a:p.a,b:p.b}); a.flash={t:`✔ ओळ ${no} जतन झाली (आवृत्ती ${sv.version}). बदल सर्व्हरवर सुरक्षित आहेत.`}; history.back();
   }catch(er){ $('#eStatus').innerHTML=`<div class="errb">✖ जतन झाले नाही: ${esc(er.message)}</div>`; $('#eStatus').scrollIntoView({behavior:'smooth'}); throw er; }
@@ -472,7 +472,7 @@ async function drawTaluka(){
   <div class="row" style="justify-content:center"><button id="tX">⬇ एकत्रित Excel</button><button id="tP">⬇ एकत्रित PDF</button></div>
   <div class="row" style="justify-content:center"><button id="tGX" class="plain">⬇ ग्रामपंचायतनिहाय सारांश Excel</button><button id="tGP" class="plain">⬇ ग्रामपंचायतनिहाय सारांश PDF</button></div>
   <div class="row" style="justify-content:center"><button id="tWX" class="plain">⬇ कामनिहाय एकूण Excel</button><button id="tWP" class="plain">⬇ कामनिहाय एकूण PDF</button></div>
-  <div class="card narrow"><label for="tThirav">पंचायत समिती ठराव क्रमांक व दिनांक (या तालुक्यासाठी; सर्व तालुका फाईल्समध्ये येईल)</label><div class="row"><input id="tThirav" maxlength="80" value="${esc(r.thirav||'')}" autocomplete="off"><button id="tThSave">💾 जतन करा</button></div></div>
+  <div class="card narrow"><h3>पंचायत समिती ठराव (या तालुक्यासाठी)</h3><div class="grid"><div><label for="tThNo">ठराव क्रमांक</label><input id="tThNo" maxlength="60" value="${esc(r.thiravNo||'')}" autocomplete="off"></div><div><label for="tThDt">ठरावाचा दिनांक</label><input id="tThDt" type="date" value="${esc(r.thiravDt||'')}"></div></div><div class="muted" id="tThSt">आपोआप जतन होते; सर्व तालुका फाईल्समध्ये येते.</div></div>
   <div class="row" style="justify-content:center"><button id="tNX" class="plain">⬇ नवीन नमुना तालुका गोषवारा Excel</button><button id="tNP" class="plain">⬇ नवीन नमुना तालुका गोषवारा PDF</button></div>
   <p style="text-align:center;font-size:15px">एका गावाचा आराखडा पाहण्यासाठी/बदलण्यासाठी: ओळीतील ग्रामपंचायतीच्या नावावर क्लिक करा.</p></div>
   <div class="card"><h2>ग्रामपंचायतनिहाय आराखडे (क्लिक करून पाहा / बदला)</h2><div id="gpList"></div></div>
@@ -482,7 +482,7 @@ async function drawTaluka(){
    $('#gpList').innerHTML=L.length?`<div class="scroll"><table><thead><tr><th>ग्राम पंचायत</th><th>अ</th><th>ब</th><th>किंमत</th><th>मनुष्य दिवस</th></tr></thead><tbody>${L.map(o=>`<tr data-g="${esc(o.gpId)}" data-n="${esc(o.gp)}"><td style="cursor:pointer;color:#0645ad;text-decoration:underline">${esc(o.gp)}</td><td>${o.a}</td><td>${o.b}</td><td>${o.cost}</td><td>${o.md}</td></tr>`).join('')}</tbody></table></div>`:'<p>या तालुक्यात या वर्षाचा एकही आराखडा नाही.</p>';
    $('#gpList').querySelectorAll('tr[data-g]').forEach(tr=>tr.onclick=()=>adPush(()=>showAdminPlan(tr.dataset.g,tr.dataset.n,{fy})));}
   $('#tTal').onchange=e=>{a.tTal=a.tal=e.target.value;a.tTa='';adShow();};
-  $('#tThSave').onclick=e=>busy(e.target,async()=>{const v=$('#tThirav').value.trim(); await api('adminSetTalukaThirav',{pin:a.pin,taluka:tal,value:v}); toast('ठराव क्रमांक जतन झाला.');});
+  {let tm; const sv=()=>{clearTimeout(tm);$('#tThSt').textContent='जतन होत आहे...';tm=setTimeout(async()=>{try{await api('adminSetTalukaThirav',{pin:a.pin,taluka:tal,no:$('#tThNo').value.trim(),dt:$('#tThDt').value});$('#tThSt').textContent='✓ जतन झाला.';}catch(e){$('#tThSt').textContent='जतन झाले नाही: '+(e.message||e);}},600);}; $('#tThNo').oninput=sv; $('#tThDt').onchange=sv; $('#tThDt').oninput=sv;}
   $('#tFy').onchange=e=>{a.tFy=e.target.value;adShow();};
   $('#tTa').onchange=e=>{a.tTa=e.target.value;adShow();};
   actionCells(null,'',fy,{a:r.a,b:r.b});
@@ -772,7 +772,7 @@ function fromServer(d){
   const fix=l=>l.forEach(it=>{const w=d.master.works.find(x=>x.id===it.workId); if(w&&!w.units.includes(it.unit)) it.unit=w.units[0];});
   const A=p?copy(p.a):[], B=p?copy(p.b):[]; fix(A); fix(B);
   return { base:p?p.version:0, a:A, b:B,
-    sign:p?p.sign:{grs:g.grs,officer:g.officer,sarpanch:g.sarpanch,mobile:g.mobile,thirav:''} };
+    sign:p?p.sign:{grs:g.grs,officer:g.officer,sarpanch:g.sarpanch,mobile:g.mobile} };
 }
 async function loadData(){
   const d=await api('data');
@@ -834,7 +834,6 @@ function showPlan(){
     <div id="placeBox"><label for="place" id="placeLabel"></label><input id="place" lang="mr" maxlength="90" autocomplete="off"></div>
     <div id="cAg"></div><div id="cUnit"></div>
     ${field('moja','महसुली गाव (मौजा) - रिकामे ठेवल्यास ग्रामपंचायतीचे नाव येईल','lang="mr" maxlength="60" autocomplete="off"')}
-    ${field('ithirav','या कामाचा वेगळा ग्रामसभा ठराव क्रमांक/दिनांक (असल्यास; रिकामे = वरील सर्वसाधारण ठराव)','maxlength="80" autocomplete="off"')}
     ${field('qty','संख्या / हे.आर','type="number" min="0" step="any" inputmode="decimal"')}
     <div id="nameBox">${field('bname','लाभार्थी नाव (इंग्रजीत)','lang="en" maxlength="100" autocomplete="off" autocapitalize="words" placeholder="e.g. Ram Shankar Pawar"')}<p class="muted" style="margin:0 0 8px">मराठीत टाइप केले तरी इंग्रजीत बदलले जाईल; स्पेलिंग तपासा.</p></div>
     ${field('cost','अंदाजीत किमंत (आपोआप)','readonly')}${field('md','मनुष्य दिवस (आपोआप)','readonly')}
@@ -849,7 +848,7 @@ function showPlan(){
    <div class="row"><button id="add"></button></div>
    </form></div>
   <div class="card"><div class="title" id="title"></div><div class="scroll" id="table"></div></div>
-  <div class="card"><h2>ग्रामसभा ठराव क्रमांक व दिनांक (सर्व कामांसाठी)</h2><div class="grid">${field('thirav','ठराव क्रमांक व दिनांक (एकदा भरा; सर्व ठिकाणी आपोआप येईल)','maxlength="80" autocomplete="off"')}</div></div>
+  <div class="card"><h2>ग्रामसभा ठराव क्रमांक व दिनांक (सर्व कामांसाठी)</h2><div class="grid">${field('thNo','ठराव क्रमांक','maxlength="60" autocomplete="off"')}<div><label for="thDt">ठरावाचा दिनांक</label><input id="thDt" type="date"></div></div><div class="muted" id="thSt">एकदा भरा - आपोआप जतन होते व सर्व कामांच्या Excel/PDF मध्ये येते (आराखड्यात काम नसले तरी चालेल).</div></div>
   <div class="card"><h2>स्वाक्षरीसाठी नावे (ऐच्छिक)</h2><div class="grid">
     ${field('grs','ग्रामरोजगार सहाय्यक - नाव')}${field('mobile','मो नंबर')}${field('officer','ग्रामपंचायत अधिकारी - नाव')}${field('sarpanch','सरपंच - नाव')}</div></div>
   <div class="card row" style="justify-content:center">
@@ -870,14 +869,15 @@ function showPlan(){
   $('#qty').oninput=calc;
   bindLocation();
   $('#item').onsubmit=e=>{e.preventDefault();addItem();};
-  ['grs','mobile','officer','sarpanch','thirav'].forEach(k=>$('#'+k).oninput=e=>{S.sign[k]=e.target.value;changed();});
+  ['grs','mobile','officer','sarpanch'].forEach(k=>$('#'+k).oninput=e=>{S.sign[k]=e.target.value;changed();});
+  {const th=(S.master&&S.master.thirav)||{no:'',dt:''}; $('#thNo').value=th.no||''; $('#thDt').value=th.dt||''; let tm; const sv=()=>{clearTimeout(tm);$('#thSt').textContent='जतन होत आहे...';tm=setTimeout(async()=>{try{const r=await api('setThirav',{no:$('#thNo').value.trim(),dt:$('#thDt').value}); S.master.thirav={no:r.no,dt:r.dt};$('#thSt').textContent='✓ ठराव जतन झाला; सर्व ठिकाणी लागू.';}catch(e){$('#thSt').textContent='जतन झाले नाही: '+(e.message||e);}},600);}; $('#thNo').oninput=sv; $('#thDt').onchange=sv; $('#thDt').oninput=sv;}
   $('#save').onclick=e=>busy(e.target,save);
   $('#dnx').onclick=e=>busy(e.target,()=>downloadNew('excel'));
   $('#dnp').onclick=e=>busy(e.target,()=>downloadNew('pdf'));
   $('#discard').onclick=()=>{ if(!confirm('जतन न केलेले सर्व बदल रद्द करायचे?'))return; store.set(draftKey(),null); busy($('#discard'),loadData); };
   fillSign(); resetItem(); drawStatus(); drawTable();
 }
-function fillSign(){ ['grs','mobile','officer','sarpanch','thirav'].forEach(k=>{if($('#'+k))$('#'+k).value=S.sign[k]||'';}); }
+function fillSign(){ ['grs','mobile','officer','sarpanch'].forEach(k=>{if($('#'+k))$('#'+k).value=S.sign[k]||'';}); }
 
 function drawStatus(){
   if(!$('#status'))return;
@@ -1129,7 +1129,7 @@ function addItem(){
     !(r.div>0)?'मजुरी दर उपलब्ध नाही.' :
     (!lat&&!lng)?'Lat./Long. भरा: "करंट लोकेशन", "नकाशावर निवडा" किंवा "स्वतः भरा" यापैकी एक दाबा.' : checkLL(lat,lng);
   if(err) return toast(err,true);
-  const it={name,spot,ta:combos.ta.value,gp:combos.gp.value,type:r.w.type,work:r.w.name,workId:r.w.id,place,lat,lng,qty,unit:combos.unit.value,agency:combos.agency.value,cost:r.cost,mandays:r.mandays,moja:$('#moja').value.trim(),thirav:$('#ithirav').value.trim()};
+  const it={name,spot,ta:combos.ta.value,gp:combos.gp.value,type:r.w.type,work:r.w.name,workId:r.w.id,place,lat,lng,qty,unit:combos.unit.value,agency:combos.agency.value,cost:r.cost,mandays:r.mandays,moja:$('#moja').value.trim()};
   /* दुहेरी काम तपासणी (दुरुस्त होत असलेली ओळ वगळून) */
   const code=isA?'अ':'ब', mode=S.master.nameMatch;
   const j=findDuplicate(S[section].map((x,i)=>i===editing?null:x),code,it,mode);
@@ -1148,7 +1148,7 @@ function editItem(i){
   resetItem(); editing=i; const it=S[section][i];
   combos.ta.set(S.master.taLocked?S.master.tas[0]:it.ta); combos.type.set(it.type); combos.work.set(it.workId); combos.agency.set(it.agency);
   const w=S.master.works.find(x=>x.id===it.workId); combos.unit.set(it.unit||(w?w.units[0]:''));
-  ['lat','lng','qty'].forEach(k=>$('#'+k).value=it[k]); $('#moja').value=it.moja||''; $('#ithirav').value=it.thirav||'';
+  ['lat','lng','qty'].forEach(k=>$('#'+k).value=it[k]); $('#moja').value=it.moja||'';
   if(section==='a'){const p=it.name?it:splitPlace(it.place,'');$('#bname').value=p.name;$('#place').value='';} else $('#place').value=it.place||'';
   setMode('map'); $('#gpsInfo').textContent='Lat./Long. बदलायचे असल्यास वरील 3 पैकी एक पर्याय दाबा किंवा बॉक्सवर क्लिक करा (सध्याचे ठिकाण नकाशावर दिसेल).';
   $('#add').textContent=`✔ ओळ ${i+1} अद्ययावत करा`; calc(); $('#item').scrollIntoView({behavior:'smooth'});
