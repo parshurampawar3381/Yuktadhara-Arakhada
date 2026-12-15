@@ -147,7 +147,7 @@ a.link{color:var(--accent);cursor:pointer;text-decoration:underline}
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
-const APP_VERSION = 31;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
+const APP_VERSION = 32;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
 /* ---------- स्वयं-तपासणी: जुनी फाईल/कॅशे असल्यास आपोआप ताजे करतो ---------- */
 function hardReload(){
   try{ const t=+sessionStorage.getItem('yd_hr')||0; if(Date.now()-t<90000) return showFix(); sessionStorage.setItem('yd_hr',String(Date.now())); }catch(e){}
@@ -342,8 +342,9 @@ function drawAdmin(){
   <div class="card"><h2>अ‍ॅडमिन अहवाल${ad.scope?' - '+esc(ad.scope)+' तालुका':''} - ${esc(d.fy)}</h2><div style="text-align:center">वेळ: ${esc(d.time)}<br>यादी पाहण्यासाठी टॅबवर क्लिक करा.</div></div>
   ${talBar()}
   <div class="card"><button id="adTalBtn" style="width:100%">🏘️ तालुकानिहाय एकत्रित कामे / आराखडे (पाहणे, बदल, हटवणे, Excel व PDF) ›</button></div>
-  <div class="card stats">${Object.keys(TABS).map(k=>`<button data-tab="${k}"><b>${esc(d.counts[k])}</b>${TABS[k][0]} ›</button>`).join('')}</div>`);
-  bindRefresh(); bindTal(); $('#adTalBtn').onclick=()=>adPush(drawTaluka);
+  <div class="card stats">${Object.keys(TABS).map(k=>`<button data-tab="${k}"><b>${esc(d.counts[k])}</b>${TABS[k][0]} ›</button>`).join('')}</div>
+  ${ad.scope?'':'<div class="card"><button id="adDevBtn" class="plain" style="width:100%">🛠️ डेव्हलपर साधने: काम सर्व ठिकाणांहून कायमचे काढा ›</button></div>'}`);
+  bindRefresh(); bindTal(); $('#adTalBtn').onclick=()=>adPush(drawTaluka); if($('#adDevBtn')) $('#adDevBtn').onclick=()=>adPush(drawDev);
   $('#admin').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{const k=b.dataset.tab;adPush(()=>drawList(k));});
 }
 function drawList(k){
@@ -451,6 +452,29 @@ async function adEditItem(gpId,fy,sec,no){
     const sv=await api('adminSavePlan',{pin:a.pin,gpId,fy,baseVersion:p.version,a:p.a,b:p.b}); a.flash={t:`✔ ओळ ${no} जतन झाली (आवृत्ती ${sv.version}). बदल सर्व्हरवर सुरक्षित आहेत.`}; history.back();
   }catch(er){ $('#eStatus').innerHTML=`<div class="errb">✖ जतन झाले नाही: ${esc(er.message)}</div>`; $('#eStatus').scrollIntoView({behavior:'smooth'}); throw er; }
   });};
+}
+async function drawDev(){
+  const a=ad, view=a.view, cur=()=>ad===a&&a.view===view;
+  adRender(`${backBar()}<div class="card narrow">लोड होत आहे...</div>`);
+  let r; try{ r=await api('adminWorkList',{pin:a.pin}); }catch(e){ if(cur()){toast(e.message,true);} return; }
+  if(!cur()) return;
+  const ws=r.works.sort((x,y)=>x.name.localeCompare(y.name,'mr'));
+  adRender(`${backBar()}<div class="card narrow"><h2>काम सर्व ठिकाणांहून कायमचे काढा</h2>
+   <p>निवडलेले काम सर्व GP/वर्षांच्या सर्व आराखड्यांतून (डेटासह) आणि Works शीटमधून काढले जाईल. नंतर सर्व ठिकाणी बेरीज, संख्या व अ.क्र. आपोआप जुळतात. काढलेल्या नोंदींची प्रत Sheet मधील <b>DeletedWorks</b> शीटमध्ये राहते.</p>
+   <label for="dvW">काम निवडा</label><select id="dvW"><option value="">-- निवडा --</option>${ws.map(w=>`<option value="${esc(w.id)}">${esc(w.name)} [${esc(w.id)}] - ${w.count} नोंदी</option>`).join('')}</select>
+   <div class="row" style="margin-top:10px"><button id="dvPrev" class="plain">आधी तपासा (किती नोंदी जातील)</button></div>
+   <div id="dvOut" style="margin-top:10px"></div></div>`);
+  $('#dvPrev').onclick=e=>busy(e.target,async()=>{
+    const id=$('#dvW').value; if(!id) return toast('काम निवडा.',true);
+    const p=await api('adminWorkDelete',{pin:a.pin,workId:id});
+    $('#dvOut').innerHTML=`<div class="card"><b>${esc(p.name)}</b> [${esc(p.workId)}]<br>एकूण नोंदी: <b>${p.items}</b> | आराखडे: <b>${p.plans}</b> | ग्रामपंचायती: <b>${p.gpCount}</b> | रक्कम: ₹${p.cost}<br><small>${esc(p.gps.join(', '))}${p.gpCount>p.gps.length?' ...':''}</small><div class="row" style="margin-top:10px"><button id="dvGo" style="background:#b00020">🗑️ कायमचे काढा</button></div></div>`;
+    $('#dvGo').onclick=e2=>busy(e2.target,async()=>{
+      if(!confirm('"'+p.name+'" हे काम व त्याचे '+p.items+' नोंदींचा डेटा सर्व ठिकाणांहून काढायचा?')) return;
+      const t=prompt('खात्रीसाठी कामाचा ID टाइप करा: '+p.workId); if(t===null) return;
+      const r2=await api('adminWorkDelete',{pin:a.pin,workId:p.workId,apply:true,confirm:t});
+      toast('काढले: '+r2.items+' नोंदी, '+r2.plans+' आराखडे अद्ययावत.'); history.back();
+    });
+  });
 }
 async function drawTaluka(){
   const a=ad, view=a.view, cur=()=>ad===a&&a.view===view;
