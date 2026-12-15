@@ -147,7 +147,7 @@ a.link{color:var(--accent);cursor:pointer;text-decoration:underline}
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
-const APP_VERSION = 27;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
+const APP_VERSION = 28;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
 /* ---------- स्वयं-तपासणी: जुनी फाईल/कॅशे असल्यास आपोआप ताजे करतो ---------- */
 function hardReload(){
   try{ const t=+sessionStorage.getItem('yd_hr')||0; if(Date.now()-t<90000) return showFix(); sessionStorage.setItem('yd_hr',String(Date.now())); }catch(e){}
@@ -366,7 +366,7 @@ async function showAdminPlan(gpId,who,state){
   adRender(`${backBar()}
   <div class="card"><h2>${esc(who)}</h2><div style="text-align:center">ग्राम पंचायत: <b>${esc(p.gp)}</b> | ता. ${esc(p.taluka)} | वर्ष: <b>${esc(p.fy)}</b> | आवृत्ती ${esc(p.version)}<br>तयार: ${esc(p.createdBy)} (${esc(p.createdAt)}) | शेवटचा बदल: ${esc(p.updatedBy)} (${esc(p.updatedAt)})</div>
    <div class="row" style="justify-content:center">${r.years.length>1?r.years.map(y=>`<button class="${y===p.fy?'':'plain'}" data-fy="${esc(y)}">${esc(y)}</button>`).join(''):''}</div>
-   <div class="row" style="justify-content:center"><button id="adX">⬇ Excel</button><button id="adP">⬇ PDF</button></div></div>
+   <div class="row" style="justify-content:center"><button id="adX">⬇ Excel</button><button id="adP">⬇ PDF</button><button id="adNX" class="plain">⬇ नवीन नमुना Excel</button><button id="adNP" class="plain">⬇ नवीन नमुना PDF</button></div></div>
   <div class="card"><div class="row" style="justify-content:center"><button id="adDelPlan" class="plain">🗑 हा संपूर्ण आराखडा हटवा</button></div></div>
   ${section('प्रपत्र - अ (वैयक्तीक कामे)',p.a,'लाभार्थी नाव','a')}${section('प्रपत्र - ब (सामुहिक कामे)',p.b,'स्थळ / ठिकाण','b')}`);
   actionCells(p,gpId,p.fy);
@@ -379,6 +379,9 @@ async function showAdminPlan(gpId,who,state){
   const get=async kind=>{ files=files||await api('adminFiles',{pin:a.pin,gpId,fy:p.fy}); saveFile(files[kind]); };
   $('#adX').onclick=e=>busy(e.target,()=>get('excel'));
   $('#adP').onclick=e=>busy(e.target,()=>get('pdf'));
+  const getN=async kind=>{const f=await api('adminNewFmt',{pin:a.pin,gpId,fy:p.fy,kind}); if(f.kind!==kind) throw new Error('Apps Script चा कोड जुना आहे: Code.gs, Excel.gs, NewFmt.gs बदलून Deploy → New version करा.'); saveFile(f.excel||f.pdf);};
+  $('#adNX').onclick=e=>busy(e.target,()=>getN('excel'));
+  $('#adNP').onclick=e=>busy(e.target,()=>getN('pdf'));
 }
 
 /* ---------- अ‍ॅडमिन: कामे बदला / हटवा, तालुकानिहाय एकत्रित ---------- */
@@ -469,6 +472,7 @@ async function drawTaluka(){
   <div class="row" style="justify-content:center"><button id="tX">⬇ एकत्रित Excel</button><button id="tP">⬇ एकत्रित PDF</button></div>
   <div class="row" style="justify-content:center"><button id="tGX" class="plain">⬇ ग्रामपंचायतनिहाय सारांश Excel</button><button id="tGP" class="plain">⬇ ग्रामपंचायतनिहाय सारांश PDF</button></div>
   <div class="row" style="justify-content:center"><button id="tWX" class="plain">⬇ कामनिहाय एकूण Excel</button><button id="tWP" class="plain">⬇ कामनिहाय एकूण PDF</button></div>
+  <div class="row" style="justify-content:center"><button id="tNX" class="plain">⬇ नवीन नमुना तालुका गोषवारा Excel</button><button id="tNP" class="plain">⬇ नवीन नमुना तालुका गोषवारा PDF</button></div>
   <p style="text-align:center;font-size:15px">एका गावाचा आराखडा पाहण्यासाठी/बदलण्यासाठी: ओळीतील ग्रामपंचायतीच्या नावावर क्लिक करा.</p></div>
   <div class="card"><h2>ग्रामपंचायतनिहाय आराखडे (क्लिक करून पाहा / बदला)</h2><div id="gpList"></div></div>
   ${tbl('प्रपत्र - अ (वैयक्तीक कामे)',r.a,'a')}${tbl('प्रपत्र - ब (सामुहिक कामे)',r.b,'b')}`);
@@ -484,7 +488,7 @@ async function drawTaluka(){
   const get=async kind=>{const f=await api('adminTalukaFiles',{pin:a.pin,taluka:tal,fy,kind,ta}); if(f.kind!==kind) throw new Error('Apps Script चा कोड जुना आहे: Code.gs व Excel.gs बदलून Deploy → New version करा (मार्गदर्शक पाहा).'); saveFile(f.excel||f.pdf);};
   $('#tX').onclick=e=>busy(e.target,()=>get('excel'));
   $('#tP').onclick=e=>busy(e.target,()=>get('pdf'));
-  [['tGX','gpExcel'],['tGP','gpPdf'],['tWX','workExcel'],['tWP','workPdf']].forEach(([id,k])=>$('#'+id).onclick=e=>busy(e.target,()=>get(k)));
+  [['tNX','nfExcel'],['tNP','nfPdf'],['tGX','gpExcel'],['tGP','gpPdf'],['tWX','workExcel'],['tWP','workPdf']].forEach(([id,k])=>$('#'+id).onclick=e=>busy(e.target,()=>get(k)));
 }
 
 /* ---------- शोधता येणारा dropdown ---------- */
@@ -844,7 +848,7 @@ function showPlan(){
   <div class="card"><h2>स्वाक्षरीसाठी नावे (ऐच्छिक)</h2><div class="grid">
     ${field('grs','ग्रामरोजगार सहाय्यक - नाव')}${field('mobile','मो नंबर')}${field('officer','ग्रामपंचायत अधिकारी - नाव')}${field('sarpanch','सरपंच - नाव')}</div></div>
   <div class="card row" style="justify-content:center">
-    <button id="save"></button><button id="dx" class="plain">⬇ Excel</button><button id="dp" class="plain">⬇ PDF</button><button id="discard" class="plain">बदल रद्द करा</button></div>`;
+    <button id="save"></button><button id="dx" class="plain">⬇ Excel</button><button id="dp" class="plain">⬇ PDF</button><button id="dnx" class="plain">⬇ नवीन नमुना Excel</button><button id="dnp" class="plain">⬇ नवीन नमुना PDF</button><button id="discard" class="plain">बदल रद्द करा</button></div>`;
 
   const m=()=>S.master;
   combos={
@@ -865,6 +869,8 @@ function showPlan(){
   $('#save').onclick=e=>busy(e.target,save);
   $('#dx').onclick=e=>busy(e.target,()=>download('excel'));
   $('#dp').onclick=e=>busy(e.target,()=>download('pdf'));
+  $('#dnx').onclick=e=>busy(e.target,()=>downloadNew('excel'));
+  $('#dnp').onclick=e=>busy(e.target,()=>downloadNew('pdf'));
   $('#discard').onclick=()=>{ if(!confirm('जतन न केलेले सर्व बदल रद्द करायचे?'))return; store.set(draftKey(),null); busy($('#discard'),loadData); };
   fillSign(); resetItem(); drawStatus(); drawTable();
 }
@@ -886,7 +892,7 @@ function drawStatus(){
   $('#sbSave').disabled=!m.editOpen; $('#sbSave').onclick=e=>busy(e.target,save);
   $('#save').textContent=p?'✔ बदल जतन करा':'✔ आराखडा तयार व जतन करा';
   $('#save').disabled=!m.editOpen;
-  $('#dx').disabled=$('#dp').disabled=!p||S.dirty;
+  $('#dx').disabled=$('#dp').disabled=$('#dnx').disabled=$('#dnp').disabled=!p||S.dirty;
 }
 function calc(){
   if(!$('#cost'))return;
@@ -1195,6 +1201,12 @@ async function download(kind){
   const dev=S.master.developer;
   if(!cached||cached.version!==S.base||cached.gp!==S.master.gp.id||cached.dev!==dev){ toast('फाईल तयार होत आहे, कृपया थांबा...'); cached={version:S.base,gp:S.master.gp.id,dev,files:await api('getFiles')}; }
   saveFile(cached.files[kind]);
+}
+async function downloadNew(kind){
+  toast('नवीन नमुन्याची फाईल तयार होत आहे, कृपया थांबा...');
+  const f=await api('getNewFmt',{kind});
+  if(f.kind!==kind) throw new Error('Apps Script चा कोड जुना आहे: Code.gs, Excel.gs, NewFmt.gs बदलून Deploy → New version करा (मार्गदर्शक पाहा).');
+  saveFile(f.excel||f.pdf);
 }
 window.addEventListener('beforeunload',e=>{ if(S&&S.dirty) e.preventDefault(); });
 
