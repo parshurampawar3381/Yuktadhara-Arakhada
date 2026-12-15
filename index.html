@@ -147,7 +147,7 @@ a.link{color:var(--accent);cursor:pointer;text-decoration:underline}
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
-const APP_VERSION = 30;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
+const APP_VERSION = 31;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
 /* ---------- स्वयं-तपासणी: जुनी फाईल/कॅशे असल्यास आपोआप ताजे करतो ---------- */
 function hardReload(){
   try{ const t=+sessionStorage.getItem('yd_hr')||0; if(Date.now()-t<90000) return showFix(); sessionStorage.setItem('yd_hr',String(Date.now())); }catch(e){}
@@ -828,6 +828,7 @@ function showPlan(){
     <button class="plain" id="out" style="float:right">लॉगआउट</button></div>
   <div id="status"></div>
   <div class="row tabs" style="margin:0 0 10px"><button data-s="a">प्रपत्र - अ (वैयक्तीक कामे)</button><button data-s="b">प्रपत्र - ब (सामुहिक कामे)</button></div>
+  <div class="card"><h2>ग्रामसभा ठराव क्रमांक व दिनांक (सर्व कामांसाठी)</h2><div class="grid">${field('thNo','ठराव क्रमांक','maxlength="60" autocomplete="off"')}<div><label for="thDt">ठरावाचा दिनांक</label><input id="thDt" type="date"></div></div><div class="muted" id="thSt">एकदा भरा - आपोआप जतन होते व सर्व कामांच्या Excel/PDF मध्ये येते (आराखड्यात काम नसले तरी चालेल).</div></div>
   <div class="card"><h2 id="formTitle"></h2><div id="addMsg"></div>
    <form id="item" novalidate><div class="grid">
     <div id="cGp"></div><div id="cTa"></div><div id="cType"></div><div id="cWork"></div>
@@ -848,7 +849,6 @@ function showPlan(){
    <div class="row"><button id="add"></button></div>
    </form></div>
   <div class="card"><div class="title" id="title"></div><div class="scroll" id="table"></div></div>
-  <div class="card"><h2>ग्रामसभा ठराव क्रमांक व दिनांक (सर्व कामांसाठी)</h2><div class="grid">${field('thNo','ठराव क्रमांक','maxlength="60" autocomplete="off"')}<div><label for="thDt">ठरावाचा दिनांक</label><input id="thDt" type="date"></div></div><div class="muted" id="thSt">एकदा भरा - आपोआप जतन होते व सर्व कामांच्या Excel/PDF मध्ये येते (आराखड्यात काम नसले तरी चालेल).</div></div>
   <div class="card"><h2>स्वाक्षरीसाठी नावे (ऐच्छिक)</h2><div class="grid">
     ${field('grs','ग्रामरोजगार सहाय्यक - नाव')}${field('mobile','मो नंबर')}${field('officer','ग्रामपंचायत अधिकारी - नाव')}${field('sarpanch','सरपंच - नाव')}</div></div>
   <div class="card row" style="justify-content:center">
