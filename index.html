@@ -88,6 +88,34 @@ footer{text-align:center;font-weight:bold;font-size:16px;padding:12px;border-top
 #install img{width:110px;height:110px;border:1px solid #000}
 #install button{width:min(100%,320px);font-size:22px}
 a.link{color:var(--accent);cursor:pointer;text-decoration:underline}
+
+/* ===== व्यावसायिक रंगीत रूप (v34) ===== */
+:root{--head:#8c2f2c;--accent:#1f4e79;--soft:#fdf1f0;--ink:#1b1b1b}
+body{background:linear-gradient(180deg,#e9eef5,#f6f1ef 60%);color:var(--ink)}
+header{background:linear-gradient(135deg,#6b1d1b,#b3423d 55%,#d9863f);color:#fff;border-bottom:4px solid #f2c14e;box-shadow:0 3px 10px rgba(0,0,0,.25)}
+header h1,header div{color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.35)}
+.card{border:1px solid #d6c5c3;border-top:5px solid #8c2f2c;border-radius:10px;box-shadow:0 2px 8px rgba(60,30,30,.12)}
+h2{background:linear-gradient(90deg,#6b1d1b,#a8403b);color:#fff!important;padding:9px 12px;border-radius:7px;font-weight:900;letter-spacing:.2px;text-shadow:0 1px 1px rgba(0,0,0,.3)}
+h3{color:#0b3a66!important;font-weight:900;border-left:6px solid #d9863f;padding-left:8px;background:#eef4fb;border-radius:0 6px 6px 0;padding-top:4px;padding-bottom:4px}
+.title{color:#6b1d1b;font-weight:900}
+label{color:#0b3a66;font-weight:900}
+input,select{border:2px solid #9bb0c7;border-radius:7px;background:#fff}
+input:focus,select:focus{border-color:#1f4e79;box-shadow:0 0 0 3px rgba(31,78,121,.2);outline:0}
+input[readonly]{background:#eef4fb}
+button{background:linear-gradient(180deg,#b3423d,#8c2f2c);color:#fff;border:1px solid #5e1a18;border-radius:8px;box-shadow:0 2px 4px rgba(0,0,0,.2)}
+button:hover{filter:brightness(1.1)}
+button.plain{background:#fff;color:#1f4e79;border:2px solid #1f4e79}
+.tabs button,.loctabs button{background:#fff;color:#1f4e79;border:2px solid #1f4e79;font-weight:900}
+.tabs button.on,.loctabs button.on{background:linear-gradient(180deg,#2b6cb0,#1f4e79);color:#fff;box-shadow:none}
+th{background:linear-gradient(180deg,#a8403b,#7a2724)!important;color:#fff;font-weight:900}
+tr.num th{background:#1f4e79!important}
+td{border-color:#9aa7b5}
+tbody tr:nth-child(even) td{background:#f4f8fc}
+#kindBox{background:#fff7d6;border:2px solid #d9863f;border-radius:8px;padding:6px}
+#dev{color:#6b1d1b;font-weight:bold}
+#wait{position:fixed;inset:0;z-index:300;background:rgba(20,30,50,.75);display:flex;align-items:center;justify-content:center;flex-direction:column;color:#fff;font-size:24px;font-weight:900;text-align:center;padding:20px}
+#wait i{width:56px;height:56px;border:7px solid #fff;border-top-color:#f2c14e;border-radius:50%;animation:spin 1s linear infinite;margin-bottom:16px}
+@keyframes spin{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
@@ -152,7 +180,7 @@ a.link{color:var(--accent);cursor:pointer;text-decoration:underline}
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
-const APP_VERSION = 32;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
+const APP_VERSION = 34;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
 /* ---------- स्वयं-तपासणी: जुनी फाईल/कॅशे असल्यास आपोआप ताजे करतो ---------- */
 function hardReload(){
   try{ const t=+sessionStorage.getItem('yd_hr')||0; if(Date.now()-t<90000) return showFix(); sessionStorage.setItem('yd_hr',String(Date.now())); }catch(e){}
@@ -230,7 +258,7 @@ async function busy(btn, fn){
   finally{ btn.disabled=false; btn.textContent=old; }
 }
 
-const SAUJANYA='सौजन्य: GRS- Parshuram Namdev Pawar, Dhawadshi, Satara, Mo. 9049254300, V-B JI RAM JI kaksh panchayat samiti satara';
+const SAUJANYA='सौजन्य: ग्रामरोजगार सहाय्यक परशुराम नामदेव पवार, धावडशी, सातारा, मो. 9049254300, व्ही-बी जी राम जी कक्ष, पंचायत समिती सातारा';
 /* सौजन्य ओळ (अ‍ॅडमिन Settings मध्ये DEVELOPER_SHOW=नाही केल्यास लपते) */
 function showDeveloper(text){
   $('#dev').textContent=text||''; $('#dev').classList.toggle('hide',!text); store.set('yd_dev',text||null);
@@ -866,11 +894,10 @@ function showPlan(){
   <div class="card"><h2>ग्रामसभा ठराव क्रमांक व दिनांक (सर्व कामांसाठी)</h2><div class="grid">${field('thNo','ठराव क्रमांक','maxlength="60" autocomplete="off"')}<div><label for="thDt">ठरावाचा दिनांक</label><input id="thDt" type="date"></div></div><div class="muted" id="thSt">एकदा भरा - आपोआप जतन होते व सर्व कामांच्या Excel/PDF मध्ये येते (आराखड्यात काम नसले तरी चालेल).</div></div>
   <div class="card"><h2 id="formTitle"></h2><div id="addMsg"></div>
    <form id="item" novalidate><div class="grid">
-    <div id="cGp"></div>${field('moja','महसुली गाव (मौजा) - रिकामे ठेवल्यास ग्रामपंचायतीचे नाव येईल','lang="mr" maxlength="60" autocomplete="off"')}<div id="cTa"></div><div id="cType"></div><div id="cWork"></div>
+    <div id="cGp"></div>${field('moja','महसुली गाव (मौजा) - रिकामे ठेवल्यास ग्रामपंचायतीचे नाव येईल','lang="mr" maxlength="60" autocomplete="off"')}<div id="cTa"></div><div id="cType"></div><div id="cWork"></div><div id="kindBox" class="hide"><label for="wkind">लाभार्थी प्रकार</label><select id="wkind"><option value="v">वैयक्तिक</option><option value="s">सामूहिक (एकापेक्षा जास्त लाभार्थी)</option></select></div>
     <div id="placeBox"><label for="place" id="placeLabel"></label><input id="place" lang="mr" maxlength="90" autocomplete="off"></div>
     <div id="cAg"></div><div id="cUnit"></div>
     ${field('qty','संख्या / हे.आर','type="number" min="0" step="any" inputmode="decimal"')}
-    <div id="kindBox" class="hide"><label for="wkind">लाभार्थी प्रकार</label><select id="wkind"><option value="v">वैयक्तिक</option><option value="s">सामूहिक (एकापेक्षा जास्त लाभार्थी)</option></select></div>
     <div id="nameBox">${field('bname','लाभार्थी नाव (इंग्रजीत)','lang="en" maxlength="100" autocomplete="off" autocapitalize="words" placeholder="e.g. Ram Shankar Pawar"')}<p class="muted" style="margin:0 0 8px">मराठीत टाइप केले तरी इंग्रजीत बदलले जाईल; स्पेलिंग तपासा.</p><p id="multiHint" class="muted hide" style="margin:0 0 8px"><b>सामूहिक:</b> सर्व लाभार्थ्यांची नावे स्वल्पविरामाने (,) वेगळी करून लिहा. उदा. Ram Pawar, Shyam Jadhav</p></div>
     ${field('cost','अंदाजीत किमंत (आपोआप)','readonly')}${field('md','मनुष्य दिवस (आपोआप)','readonly')}
    </div>
@@ -880,7 +907,7 @@ function showPlan(){
    <div class="grid" style="margin-top:8px">
     ${field('lat','Lat.','readonly inputmode="decimal" autocomplete="off" placeholder="वरील तीन पर्यायांपैकी एक निवडा"')}${field('lng','Long.','readonly inputmode="decimal" autocomplete="off" placeholder="वरील तीन पर्यायांपैकी एक निवडा"')}
    </div>
-   <div class="row"><span id="gpsInfo"></span><button type="button" class="plain hide" id="viewMap">🗺️ नकाशावर पहा</button></div>
+   <div class="row"><span id="gpsInfo"></span><button type="button" class="plain" id="mapBhu2">🧭 गट नकाशा (भूनकाशा)</button><button type="button" class="plain hide" id="viewMap">🗺️ नकाशावर पहा</button></div>
    <div class="row"><button id="add"></button></div>
    </form></div>
   <div class="card"><div class="title" id="title"></div><div class="scroll" id="table"></div></div>
@@ -938,7 +965,7 @@ function calc(){
   $('#how').textContent=ok?`किंमत: ${rs(r.w.cost)} × ${r.n} ${u} = ${rs(r.cost)} | अकुशल: ${rs(r.w.unskilled)} × ${r.n} = ${rs(r.unskilled)} | मनुष्य दिवस: ${rs(r.unskilled)} ÷ ${r.div}${r.div!==S.master.wage?' (शेरा/Cost Basis)':''} = ${r.mandays}`:
     r?`दर: ${rs(r.w.cost)} प्रति ${u||'एकक'}`:'';
 }
-function isWell(){const w=S&&S.master&&S.master.works.find(x=>x.id===combos.work.value);return !!(w&&section==='a'&&/सिंचन\s*विहीर/.test(w.name));}
+function isWell(){const w=S&&S.master&&S.master.works.find(x=>x.id===combos.work.value);return !!(w&&section==='a'&&/विहीर|विहिर|विहीरी|विहिरी/.test(w.name));}
 function syncKind(){
   const a=section==='a', well=isWell();
   $('#cType').classList.toggle('hide',a);   /* प्रपत्र अ: प्रकार आपोआप "वैयक्तिक" */
@@ -1123,6 +1150,7 @@ $('#mapBhu').onclick=()=>{
   $('#bhuInfo').innerHTML=`जिल्हा: <b>${esc((gp&&gp.district)||'-')}</b>, तालुका: <b>${esc((gp&&gp.taluka)||'-')}</b>, गाव: <b>${esc((gp&&gp.name)||'-')}</b>`;
   $('#bhu').classList.remove('hide');
 };
+function showWait(t,ms){let w=$('#wait');if(!w){w=document.createElement('div');w.id='wait';document.body.appendChild(w);}w.innerHTML='<i></i><div>'+esc(t)+'</div>';w.classList.remove('hide');clearTimeout(w._t);w._t=setTimeout(()=>w.classList.add('hide'),ms);w.onclick=()=>w.classList.add('hide');}
 const BHU_FN=function(){
  var h=decodeURIComponent((location.hash||'').replace(/^#v=/,'')).split('|');
  if(h.length<4||!document.getElementById('level_2')){alert('प्रथम युक्तधारा अ‍ॅपमधील "भूनकाशा उघडा" बटणाने हे पान उघडा.');return;}
@@ -1151,8 +1179,9 @@ $('#bhuMark').setAttribute('href',bhuCode());
 $('#bhuMark').onclick=e=>{e.preventDefault();toast('ही लिंक बुकमार्क बारवर ओढा');};
 $('#bhuCopy').onclick=async()=>{try{await navigator.clipboard.writeText(bhuCode());toast('बुकमार्क कोड कॉपी झाला');}catch(e){toast('कॉपी झाले नाही',true);}};
 $('#bhuX').onclick=()=>$('#bhu').classList.add('hide');
+document.addEventListener('click',e=>{if(e.target&&e.target.id==='mapBhu2')$('#mapBhu').onclick();});
 $('#bhuGo').onclick=async()=>{
-  const wt=$('#bhuWait'); wt.textContent='⏳ थांबा, भूनकाशा उघडत आहे… नकाशा उघडेपर्यंत वाट पहा.'; wt.classList.remove('hide'); setTimeout(()=>wt.classList.add('hide'),12000);
+  showWait('भूनकाशा उघडत आहे… थांबा, नकाशा उघडेपर्यंत वाट पहा.',10000); const wt=$('#bhuWait'); wt.textContent='⏳ थांबा, भूनकाशा उघडत आहे… नकाशा उघडेपर्यंत वाट पहा.'; wt.classList.remove('hide'); setTimeout(()=>wt.classList.add('hide'),12000);
   const gat=$('#bhuGat').value.trim();
   if(gat){try{await navigator.clipboard.writeText(gat);toast('गट क्रमांक कॉपी केला: '+gat);}catch(e){}}
   const gp=S&&S.master&&S.master.gp||{};
