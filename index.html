@@ -19,6 +19,11 @@ main{max-width:1250px;margin:0 auto;padding:12px}
 .card{background:#fff;border:1px solid #000;padding:14px;margin-bottom:12px}
 .narrow{max-width:520px;margin:16px auto}
 h2{margin:0 0 10px;font-size:22px;text-align:center}
+h2,h3,.title,.tabs button,.loctabs button{font-weight:900;color:#000}
+h2,h3{color:#3a0d0c}
+@keyframes blk{0%,100%{box-shadow:0 0 0 0 rgba(217,48,37,0);background-color:#fff}50%{box-shadow:0 0 0 4px #d93025;background-color:#fff3b0}}
+.blink{animation:blk .9s ease-in-out infinite}
+.blinkbox{outline:3px solid #d93025;animation:blk .9s ease-in-out infinite}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
 label{display:block;font-weight:bold;font-size:17px}
 input,select{width:100%;padding:8px;font:inherit;border:1px solid #000;border-radius:0;background:#fff;color:#000}
@@ -108,7 +113,7 @@ a.link{color:var(--accent);cursor:pointer;text-decoration:underline}
   </div>
 </div>
 <div id="bhu" class="hide" role="dialog"><div class="box"><h2>भूनकाशा - गट क्रमांकावरून जागा</h2>
-  <p id="bhuInfo"></p><label for="bhuGat">गट / सर्व्हे क्रमांक</label><input id="bhuGat" inputmode="numeric" autocomplete="off">
+  <p id="bhuInfo"></p><p id="bhuWait" class="hide" style="font-weight:bold;color:#b00020"></p><label for="bhuGat">गट / सर्व्हे क्रमांक</label><input id="bhuGat" inputmode="numeric" autocomplete="off">
   <ol style="text-align:left;line-height:1.5"><li>खालील बटण दाबा: भूनकाशा नवीन टॅबमध्ये उघडेल (गट क्रमांक कॉपी होतो).</li><li>उघडलेल्या भूनकाशा टॅबमध्ये <b>"भूनकाशा-आपोआप"</b> बुकमार्क दाबा: जिल्हा, तालुका, गाव निवडून गट शोधून नकाशा आपोआप उघडेल.</li><li>बुकमार्क एकदाच करायचा: <a id="bhuMark" href="#" style="font-weight:700">भूनकाशा-आपोआप</a> ही लिंक बुकमार्क बारवर ओढा (संगणक). मोबाईलवर: <button id="bhuCopy" class="plain" type="button">बुकमार्क कोड कॉपी करा</button> करून कोणत्याही बुकमार्कचा पत्ता (URL) म्हणून चिकटवा.</li><li>बुकमार्क नसल्यास तिथे जिल्हा/तालुका/गाव हाताने निवडा व गट चिकटवा.</li></ol>
   <div class="row"><button id="bhuGo">🗺️ गट कॉपी करा व भूनकाशा उघडा</button><button id="bhuX" class="plain">बंद</button></div></div></div>
 <div id="saveBar" class="hide"></div>
@@ -225,11 +230,12 @@ async function busy(btn, fn){
   finally{ btn.disabled=false; btn.textContent=old; }
 }
 
-/* डेव्हलपर माहिती (अ‍ॅडमिनच्या Settings शीटमधून) */
+const SAUJANYA='सौजन्य: GRS- Parshuram Namdev Pawar, Dhawadshi, Satara, Mo. 9049254300, V-B JI RAM JI kaksh panchayat samiti satara';
+/* सौजन्य ओळ (अ‍ॅडमिन Settings मध्ये DEVELOPER_SHOW=नाही केल्यास लपते) */
 function showDeveloper(text){
   $('#dev').textContent=text||''; $('#dev').classList.toggle('hide',!text); store.set('yd_dev',text||null);
 }
-showDeveloper(store.get('yd_dev'));
+showDeveloper(store.get('yd_dev')||SAUJANYA);
 
 /* ---------- अ‍ॅडमिन अहवाल (लोगोवर ७ वेळा क्लिक) ---------- */
 let taps=0, tapTimer=null;
@@ -661,10 +667,11 @@ function splitPlace(place, name) {
 function findDuplicate(list, section, it, mode) {
   var who = function (x) { return section === 'अ' ? splitPlace(x.place, x.name).name : textKey(x.place, mode); };
   var key = who(it);
+  var anyName = function (a, b) { var A = nameList_(a), B = nameList_(b); for (var p = 0; p < A.length; p++) for (var q = 0; q < B.length; q++) if (sameName_(A[p], B[q])) return true; return false; };
   for (var i = 0; i < list.length; i++) {
     var x = list[i];
     if (!x || !(x.workId === it.workId || x.work === it.work)) continue;
-    if (section === 'अ' ? sameName_(who(x), key) : who(x) === key) return i;
+    if (section === 'अ' ? anyName(who(x), key) : who(x) === key) return i;
   }
   return -1;
 }
@@ -749,12 +756,16 @@ function nameStd_(s) {
 }
 
 /** देवनागरी असेल तर जशीच्या तशी रोमन अक्षरांत (स्पेलिंग न बदलता); इंग्रजी असेल तर फक्त जास्तीची जागा काढतो */
-function nameEn_(s) {
+function nameEn1_(s) {
   s = String(s || '').replace(/\s+/g, ' ').trim();
   if (/[ऀ-ॿ]/.test(s)) s = translit_(s).replace(/\s+/g, ' ').trim();
   return nameStd_(s);
 }
-function isEnglishName_(s) { return /^[A-Za-z][A-Za-z .'()\-]*$/.test(s) && (s.match(/[A-Za-z]/g) || []).length >= 2; }
+function isEnglishName1_(s) { return /^[A-Za-z][A-Za-z .'()\-]*$/.test(s) && (s.match(/[A-Za-z]/g) || []).length >= 2; }
+/* सामूहिक लाभार्थी: अनेक नावे स्वल्पविरामाने (,) जोडलेली असू शकतात */
+function nameList_(s) { return String(s || '').split(/[,;\n]+/).map(function (x) { return x.replace(/\s+/g, ' ').trim(); }).filter(Boolean); }
+function nameEn_(s) { return nameList_(s).map(nameEn1_).join(', '); }
+function isEnglishName_(s) { var L = nameList_(s); return L.length > 0 && L.every(isEnglishName1_); }
 function nameSkel_(t) {
   t = t.toLowerCase().replace(/w/g, 'v').replace(/z/g, 'j').replace(/q/g, 'k').replace(/x/g, 'ks')
     .replace(/chh/g, 'c').replace(/ch/g, 'c').replace(/(s|k|g|b|j|t|d|p)h/g, '$1').replace(/[aeiouy]/g, '').replace(/(.)\1+/g, '$1');
@@ -855,12 +866,12 @@ function showPlan(){
   <div class="card"><h2>ग्रामसभा ठराव क्रमांक व दिनांक (सर्व कामांसाठी)</h2><div class="grid">${field('thNo','ठराव क्रमांक','maxlength="60" autocomplete="off"')}<div><label for="thDt">ठरावाचा दिनांक</label><input id="thDt" type="date"></div></div><div class="muted" id="thSt">एकदा भरा - आपोआप जतन होते व सर्व कामांच्या Excel/PDF मध्ये येते (आराखड्यात काम नसले तरी चालेल).</div></div>
   <div class="card"><h2 id="formTitle"></h2><div id="addMsg"></div>
    <form id="item" novalidate><div class="grid">
-    <div id="cGp"></div><div id="cTa"></div><div id="cType"></div><div id="cWork"></div>
+    <div id="cGp"></div>${field('moja','महसुली गाव (मौजा) - रिकामे ठेवल्यास ग्रामपंचायतीचे नाव येईल','lang="mr" maxlength="60" autocomplete="off"')}<div id="cTa"></div><div id="cType"></div><div id="cWork"></div>
     <div id="placeBox"><label for="place" id="placeLabel"></label><input id="place" lang="mr" maxlength="90" autocomplete="off"></div>
     <div id="cAg"></div><div id="cUnit"></div>
-    ${field('moja','महसुली गाव (मौजा) - रिकामे ठेवल्यास ग्रामपंचायतीचे नाव येईल','lang="mr" maxlength="60" autocomplete="off"')}
     ${field('qty','संख्या / हे.आर','type="number" min="0" step="any" inputmode="decimal"')}
-    <div id="nameBox">${field('bname','लाभार्थी नाव (इंग्रजीत)','lang="en" maxlength="100" autocomplete="off" autocapitalize="words" placeholder="e.g. Ram Shankar Pawar"')}<p class="muted" style="margin:0 0 8px">मराठीत टाइप केले तरी इंग्रजीत बदलले जाईल; स्पेलिंग तपासा.</p></div>
+    <div id="kindBox" class="hide"><label for="wkind">लाभार्थी प्रकार</label><select id="wkind"><option value="v">वैयक्तिक</option><option value="s">सामूहिक (एकापेक्षा जास्त लाभार्थी)</option></select></div>
+    <div id="nameBox">${field('bname','लाभार्थी नाव (इंग्रजीत)','lang="en" maxlength="100" autocomplete="off" autocapitalize="words" placeholder="e.g. Ram Shankar Pawar"')}<p class="muted" style="margin:0 0 8px">मराठीत टाइप केले तरी इंग्रजीत बदलले जाईल; स्पेलिंग तपासा.</p><p id="multiHint" class="muted hide" style="margin:0 0 8px"><b>सामूहिक:</b> सर्व लाभार्थ्यांची नावे स्वल्पविरामाने (,) वेगळी करून लिहा. उदा. Ram Pawar, Shyam Jadhav</p></div>
     ${field('cost','अंदाजीत किमंत (आपोआप)','readonly')}${field('md','मनुष्य दिवस (आपोआप)','readonly')}
    </div>
    <p id="how" aria-live="polite"></p>
@@ -884,7 +895,7 @@ function showPlan(){
     gp:combo($('#cGp'),'ग्राम पंचायत नाव',()=>opts([m().gp.name])),
     type:combo($('#cType'),'कामाचा प्रकार',()=>opts(m().types.filter(t=>sectionWorks().some(w=>w.type===t))),()=>{combos.work.set('');combos.unit.set('');calc();}),
     work:combo($('#cWork'),'प्रस्तावित कामांचे नाव',()=>sectionWorks().filter(w=>(!combos.type.value||w.type===combos.type.value)&&m().types.includes(w.type)).map(w=>({value:w.id,label:w.name})),id=>{
-      const w=m().works.find(x=>x.id===id); if(w)combos.type.set(w.type); combos.unit.set(w?w.units[0]:''); calc();}),
+      const w=m().works.find(x=>x.id===id); if(w)combos.type.set(w.type); combos.unit.set(w?w.units[0]:''); calc(); syncKind();}),
     unit:combo($('#cUnit'),'एकक (काम निवडल्यावर आपोआप)',()=>{const w=m().works.find(x=>x.id===combos.work.value);return opts(w?w.units:[]);},()=>calc(),()=>{const w=combos.work&&m().works.find(x=>x.id===combos.work.value);return !w||w.units.length===1;}),
     agency:combo($('#cAg'),'कार्यान्वयीन यंत्रणा',()=>opts(m().agencies))
   };
@@ -908,9 +919,7 @@ function drawStatus(){
   const p=S.plan, m=S.master; let h='';
   if(!(m.wage>0)) h+='<div class="note">⚠ अ‍ॅडमिनने मजुरी दर भरलेला नाही. मनुष्य दिवस मोजता येणार नाहीत.</div>';
   if(!m.editOpen) h+='<div class="note">आराखडा बदल सध्या अ‍ॅडमिनने बंद केले आहेत. फक्त डाउनलोड करता येईल.</div>';
-  if(p) h+=`<div class="note">या ग्राम पंचायतीचा ${esc(m.fy)} चा आराखडा आधीच तयार आहे (आवृत्ती ${p.version}, शेवटचा बदल: ${esc(p.updatedBy)}, ${esc(p.updatedAt)}). नवीन आराखडा बनवता येणार नाही; यातच कामे वाढवा किंवा दुरुस्त करा.</div>`;
   if((p?p.version:0)!==S.base) h+='<div class="note">⚠ दुसऱ्या युजरने आराखडा बदलला आहे. "बदल रद्द करा" दाबून नवीन आराखडा लोड करा.</div>';
-  if(S.dirty) h+='<div class="note">जतन न केलेले बदल आहेत. "आराखडा जतन करा" दाबा.</div>';
   if(lastErr) h+=`<div class="errb">✖ जतन झाले नाही: ${esc(lastErr)}</div>`;
   else if(lastSaved&&!S.dirty) h+=`<div class="okb">✔ जतन झाले - आवृत्ती ${esc(lastSaved.v)}, ${esc(lastSaved.t)}. सर्व बदल सर्व्हरवर सुरक्षित आहेत.</div>`;
   $('#status').innerHTML=h;
@@ -929,6 +938,16 @@ function calc(){
   $('#how').textContent=ok?`किंमत: ${rs(r.w.cost)} × ${r.n} ${u} = ${rs(r.cost)} | अकुशल: ${rs(r.w.unskilled)} × ${r.n} = ${rs(r.unskilled)} | मनुष्य दिवस: ${rs(r.unskilled)} ÷ ${r.div}${r.div!==S.master.wage?' (शेरा/Cost Basis)':''} = ${r.mandays}`:
     r?`दर: ${rs(r.w.cost)} प्रति ${u||'एकक'}`:'';
 }
+function isWell(){const w=S&&S.master&&S.master.works.find(x=>x.id===combos.work.value);return !!(w&&section==='a'&&/सिंचन\s*विहीर/.test(w.name));}
+function syncKind(){
+  const a=section==='a', well=isWell();
+  $('#cType').classList.toggle('hide',a);   /* प्रपत्र अ: प्रकार आपोआप "वैयक्तिक" */
+  $('#kindBox').classList.toggle('hide',!well);
+  if(!well) $('#wkind').value='v';
+  $('#multiHint').classList.toggle('hide',!(well&&$('#wkind').value==='s'));
+  $('#bname').placeholder=(well&&$('#wkind').value==='s')?'e.g. Ram Pawar, Shyam Jadhav':'e.g. Ram Shankar Pawar';
+  $('#bname').maxLength=(well&&$('#wkind').value==='s')?300:100;
+}
 function resetItem(){
   editing=-1; $('#item').reset();
   Object.values(combos).forEach(c=>c.set(''));
@@ -939,7 +958,7 @@ function resetItem(){
   $('#nameBox').classList.toggle('hide',section!=='a'); $('#placeBox').classList.toggle('hide',section==='a');
   $('#placeLabel').textContent='स्थळ / ठिकाण (मराठीत)';
   $('#add').textContent='+ काम यादीत जोडा'; $('#gpsInfo').textContent=''; $('#how').textContent=''; $('#addMsg').innerHTML='';
-  setMode('');
+  setMode(''); syncKind();
   document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.s===section));
 }
 
@@ -1133,6 +1152,7 @@ $('#bhuMark').onclick=e=>{e.preventDefault();toast('ही लिंक बु�
 $('#bhuCopy').onclick=async()=>{try{await navigator.clipboard.writeText(bhuCode());toast('बुकमार्क कोड कॉपी झाला');}catch(e){toast('कॉपी झाले नाही',true);}};
 $('#bhuX').onclick=()=>$('#bhu').classList.add('hide');
 $('#bhuGo').onclick=async()=>{
+  const wt=$('#bhuWait'); wt.textContent='⏳ थांबा, भूनकाशा उघडत आहे… नकाशा उघडेपर्यंत वाट पहा.'; wt.classList.remove('hide'); setTimeout(()=>wt.classList.add('hide'),12000);
   const gat=$('#bhuGat').value.trim();
   if(gat){try{await navigator.clipboard.writeText(gat);toast('गट क्रमांक कॉपी केला: '+gat);}catch(e){}}
   const gp=S&&S.master&&S.master.gp||{};
@@ -1149,7 +1169,7 @@ function addItem(){
     !isA&&!spot?'स्थळ / ठिकाण भरा.' : !isA&&!isMarathiPlace(spot)?'स्थळ / ठिकाण मराठीत भरा (मराठी कीबोर्ड वापरा).' :
     !combos.agency.value?'कार्यान्वयीन यंत्रणा निवडा.' : !r.w.units.includes(combos.unit.value)?'एकक निवडा.' : !(qty>0)?'संख्या / हे.आर भरा.' :
     ['नग','संख्या'].includes(combos.unit.value)&&qty%1!==0?combos.unit.value+' पूर्ण अंकात भरा.' :
-    isA&&!name?'लाभार्थी नाव भरा.' : isA&&!isEnglishName_(name)?'लाभार्थीचे नाव इंग्रजी अक्षरांत (A-Z) भरा.' :
+    isA&&!name?'लाभार्थी नाव भरा.' : isA&&nameList_(name).length>1&&!(isWell()&&$('#wkind').value==='s')?'एकापेक्षा जास्त नावे फक्त सिंचन विहिरीच्या "सामूहिक" निवडीतच भरता येतात.' : isA&&!isEnglishName_(name)?'लाभार्थीचे नाव इंग्रजी अक्षरांत (A-Z) भरा.' :
     !(r.div>0)?'मजुरी दर उपलब्ध नाही.' :
     (!lat&&!lng)?'Lat./Long. भरा: "करंट लोकेशन", "नकाशावर निवडा" किंवा "स्वतः भरा" यापैकी एक दाबा.' : checkLL(lat,lng);
   if(err) return toast(err,true);
@@ -1173,7 +1193,7 @@ function editItem(i){
   combos.ta.set(S.master.taLocked?S.master.tas[0]:it.ta); combos.type.set(it.type); combos.work.set(it.workId); combos.agency.set(it.agency);
   const w=S.master.works.find(x=>x.id===it.workId); combos.unit.set(it.unit||(w?w.units[0]:''));
   ['lat','lng','qty'].forEach(k=>$('#'+k).value=it[k]); $('#moja').value=it.moja||'';
-  if(section==='a'){const p=it.name?it:splitPlace(it.place,'');$('#bname').value=p.name;$('#place').value='';} else $('#place').value=it.place||'';
+  if(section==='a'){const p=it.name?it:splitPlace(it.place,'');$('#bname').value=p.name;$('#place').value='';$('#wkind').value=nameList_(p.name).length>1?'s':'v';syncKind();} else $('#place').value=it.place||'';
   setMode('map'); $('#gpsInfo').textContent='Lat./Long. बदलायचे असल्यास वरील 3 पैकी एक पर्याय दाबा किंवा बॉक्सवर क्लिक करा (सध्याचे ठिकाण नकाशावर दिसेल).';
   $('#add').textContent=`✔ ओळ ${i+1} अद्ययावत करा`; calc(); $('#item').scrollIntoView({behavior:'smooth'});
 }
@@ -1240,6 +1260,23 @@ window.addEventListener('beforeunload',e=>{ if(S&&S.dirty) e.preventDefault(); }
 if(token){ app.innerHTML='<div class="card narrow">लोड होत आहे...</div>'; loadData().catch(e=>{toast(e.message,true); if(e.code!=='AUTH')showLogin();}); }
 else showLogin();
 if(API_URL.startsWith('https://')) api('publicData').then(d=>showDeveloper(d.developer)).catch(()=>{});
+
+/* ---------- पहिल्यांदा भरायची माहिती: क्रमाने ब्लिंक ---------- */
+$('#wkind')&&0;
+document.addEventListener('change',e=>{ if(e.target&&e.target.id==='wkind') syncKind(); });
+function guideBlink(){ try{ guideBlink_(); }catch(e){} }
+function guideBlink_(){
+  document.querySelectorAll('.blinkbox').forEach(x=>x.classList.remove('blinkbox'));
+  if(!S||!S.master||!$('#thNo')||$('#item')==null) return;
+  const empty=sel=>{const e=document.querySelector(sel);return e&&!e.closest('.hide')&&!String(e.value||'').trim()?e:null;};
+  const a=section==='a', well=isWell(), steps=['#thNo','#thDt','#cTa input'];
+  if(!a) steps.push('#cType input');
+  steps.push('#cWork input');
+  steps.push('#cAg input', a?'#bname':'#place', '#qty', '#lat');
+  for(const sel of steps){ let e=empty(sel); if(e){ if(sel==='#lat') e=document.querySelector('.loctabs'); (e.closest('.combo')||e).classList.add('blinkbox'); break; } }
+}
+['input','change','click','focusin'].forEach(ev=>document.addEventListener(ev,()=>setTimeout(guideBlink,120)));
+setInterval(guideBlink,1500);
 </script>
 </body>
 </html>
