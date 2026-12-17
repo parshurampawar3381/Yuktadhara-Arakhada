@@ -86,7 +86,8 @@ tr.bad td{background:#fff3b0}
 footer{text-align:center;font-weight:bold;font-size:16px;padding:12px;border-top:1px solid #000;background:var(--soft);overflow-wrap:anywhere}
 #install{position:fixed;inset:0;z-index:80;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;overflow:auto}
 #install img{width:110px;height:110px;border:1px solid #000}
-#install button{width:min(100%,320px);font-size:22px}
+#install button{width:min(100%,320px);font-size:20px}
+#install{justify-content:flex-start}#install>:first-child{margin-top:auto}#install>:last-child{margin-bottom:auto}
 a.link{color:var(--accent);cursor:pointer;text-decoration:underline}
 
 /* ===== व्यावसायिक रंगीत रूप (v34) ===== */
@@ -116,6 +117,19 @@ tbody tr:nth-child(even) td{background:#f4f8fc}
 #wait{position:fixed;inset:0;z-index:300;background:rgba(20,30,50,.75);display:flex;align-items:center;justify-content:center;flex-direction:column;color:#fff;font-size:24px;font-weight:900;text-align:center;padding:20px}
 #wait i{width:56px;height:56px;border:7px solid #fff;border-top-color:#f2c14e;border-radius:50%;animation:spin 1s linear infinite;margin-bottom:16px}
 @keyframes spin{to{transform:rotate(360deg)}}
+
+.sgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.sbox{background:#fff;border:2px solid #9bb0c7;border-radius:9px;padding:7px 9px;text-align:center}
+.sbox small{display:block;color:#0b3a66;font-weight:900;font-size:12px}
+.sbox b{font-size:17px;color:#1b1b1b}
+.sbox.c1{background:#eaf2fb;border-color:#1f4e79}.sbox.c2{background:#e9f7ec;border-color:#2e7d32}.sbox.c3{background:#fff3e0;border-color:#e08a1e}
+
+#fileBox{position:fixed;inset:0;z-index:250;background:rgba(20,30,50,.7);display:flex;align-items:center;justify-content:center;padding:14px}
+#fileBox .fbc{background:#fff;border-radius:14px;border-top:6px solid #2e7d32;padding:16px;max-width:420px;width:100%;max-height:92vh;overflow:auto;text-align:center}
+#fileBox button{width:100%;margin:6px 0;font-size:18px;padding:12px}
+#fileBox .fn{font-weight:900;word-break:break-all}
+#fileBox .fbm{text-align:left;line-height:1.5;margin:6px 0}
+#installChrome,#installCopy{width:min(100%,320px)}
 </style>
 </head>
 <body>
@@ -151,36 +165,55 @@ tbody tr:nth-child(even) td{background:#f4f8fc}
   <h2>युक्तधारा VGPP आराखडा अ‍ॅप</h2>
   <div id="installText"></div>
   <button id="installBtn">⬇ अ‍ॅप इन्स्टॉल करा</button>
+  <button id="installChrome" class="hide">🌐 Chrome मध्ये उघडा</button>
+  <button id="installCopy" class="plain">🔗 लिंक कॉपी करा</button>
+  <div id="installSteps" class="hide" style="text-align:left;max-width:340px;line-height:1.55;background:#fff7d6;border:2px solid #d9863f;border-radius:10px;padding:10px"></div>
   <button id="installSkip" class="plain">ब्राउझरमध्येच वापरा</button>
 </div>
 
 <script>
-/* अ‍ॅप इन्स्टॉल (PWA) */
+/* अ‍ॅप इन्स्टॉल (PWA) - सर्व मोबाईलसाठी: थेट बटण, नाहीतर तुमच्या ब्राउझरनुसार स्पष्ट पायऱ्या */
 (()=>{
-  const box=document.getElementById('install'), text=document.getElementById('installText'), btn=document.getElementById('installBtn');
+  const box=document.getElementById('install'), text=document.getElementById('installText'), btn=document.getElementById('installBtn'),
+        steps=document.getElementById('installSteps'), chromeBtn=document.getElementById('installChrome'), copyBtn=document.getElementById('installCopy');
   if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>r.update()).catch(()=>{});
-  document.getElementById('installSkip').onclick=()=>box.classList.add('hide');
+  document.getElementById('installSkip').onclick=()=>{box.classList.add('hide');try{sessionStorage.setItem('yd_inst','1')}catch(e){}};
   if(matchMedia('(display-mode: standalone)').matches||navigator.standalone) return;
-  const ios=/iphone|ipad|ipod/i.test(navigator.userAgent);
+  try{ if(sessionStorage.getItem('yd_inst')) return; }catch(e){}
+  const ua=navigator.userAgent, ios=/iphone|ipad|ipod/i.test(ua), android=/android/i.test(ua);
+  const inApp=/FBAN|FBAV|Instagram|WhatsApp|Line\/|Snapchat|MiuiBrowser.*XiaoMi|; wv\)|Version\/[\d.]+ Chrome\/[\d.]+ Mobile/i.test(ua)&&!/SamsungBrowser/i.test(ua);
+  const samsung=/SamsungBrowser/i.test(ua), firefox=/firefox|fxios/i.test(ua), chrome=/chrome|crios/i.test(ua)&&!/edg|opr|samsungbrowser|; wv\)/i.test(ua);
   let prompt_=null;
-  const help=ios?'iPhone: ही लिंक Safari मध्ये उघडा → Share (⬆) बटण → "Add to Home Screen" → Add.':
-    'बटण चालत नसल्यास: ही लिंक Chrome मध्ये उघडा → वरील ⋮ मेनू → "Install app" किंवा "Add to Home screen". आधीच इन्स्टॉल असल्यास होम स्क्रीनवरील अ‍ॅप उघडा.';
-  box.classList.remove('hide');
-  if(ios){ btn.classList.add('hide'); text.textContent=help; }
-  else text.textContent='खालील बटण दाबून अ‍ॅप फोनवर इन्स्टॉल करा.';
-  addEventListener('beforeinstallprompt',e=>{e.preventDefault(); prompt_=e;});
-  btn.onclick=async()=>{
-    if(!prompt_){ text.textContent=help; return; }
-    const p=prompt_; prompt_=null; p.prompt();
-    if((await p.userChoice).outcome!=='accepted') text.textContent=help;
+  const url=location.href.split('#')[0].split('?')[0];
+  const howTo=()=>{
+    let h;
+    if(ios) h='<b>iPhone / iPad:</b><br>१) ही लिंक <b>Safari</b> मध्ये उघडा.<br>२) खालील <b>Share (⬆)</b> बटण दाबा.<br>३) <b>"Add to Home Screen"</b> निवडा → <b>Add</b>.';
+    else if(inApp) h='<b>हे WhatsApp/दुसऱ्या अ‍ॅपचे ब्राउझर आहे - इथे इन्स्टॉल होत नाही.</b><br>१) वरचे <b>"Chrome मध्ये उघडा"</b> बटण दाबा, किंवा<br>२) वर उजवीकडील <b>⋮</b> → <b>"Open in Chrome / ब्राउझरमध्ये उघडा"</b>.<br>३) मग Chrome मध्ये ⋮ → <b>"Install app"</b> / <b>"Add to Home screen"</b>.';
+    else if(samsung) h='<b>Samsung Internet:</b> खालील मेनू (≡) → <b>"Add page to"</b> → <b>"Home screen"</b>.';
+    else if(firefox) h='<b>Firefox:</b> ⋮ मेनू → <b>"Install"</b> / <b>"Add to Home screen"</b>.';
+    else h='<b>Chrome:</b><br>१) वर उजवीकडील <b>⋮</b> मेनू दाबा.<br>२) <b>"Install app"</b> किंवा <b>"Add to Home screen"</b> निवडा.<br>३) <b>Install / Add</b> दाबा. होम स्क्रीनवर "VGPP आराखडा" चिन्ह येईल.<br><small>पर्याय दिसत नसेल: "लिंक कॉपी करा" दाबून लिंक Chrome मध्ये चिकटवा.</small>';
+    steps.innerHTML=h; steps.classList.remove('hide');
   };
-  addEventListener('appinstalled',()=>{ btn.classList.add('hide'); text.textContent='✔ अ‍ॅप इन्स्टॉल होत आहे. पूर्ण झाल्यावर होम स्क्रीनवरील "VGPP आराखडा" चिन्ह दाबून उघडा.'; });
+  box.classList.remove('hide');
+  if(android&&(inApp||!chrome)){ chromeBtn.classList.remove('hide'); }
+  chromeBtn.onclick=()=>{ location.href='intent://'+url.replace(/^https?:\/\//,'')+'#Intent;scheme=https;package=com.android.chrome;end'; setTimeout(howTo,1500); };
+  copyBtn.onclick=async()=>{ try{ await navigator.clipboard.writeText(url); copyBtn.textContent='✔ लिंक कॉपी झाली - Chrome मध्ये चिकटवा'; }catch(e){ prompt('ही लिंक कॉपी करा:',url); } };
+  if(ios||inApp){ btn.classList.add('hide'); text.textContent='अ‍ॅप फोनवर इन्स्टॉल करण्यासाठी खालील पायऱ्या करा.'; howTo(); }
+  else text.textContent='खालील बटण दाबून अ‍ॅप फोनवर इन्स्टॉल करा.';
+  addEventListener('beforeinstallprompt',e=>{e.preventDefault(); prompt_=e; steps.classList.add('hide');});
+  btn.onclick=async()=>{
+    if(!prompt_){ howTo(); return; }
+    const p=prompt_; prompt_=null; p.prompt();
+    if((await p.userChoice).outcome!=='accepted') howTo();
+  };
+  setTimeout(()=>{ if(!prompt_&&!ios&&!inApp&&!box.classList.contains('hide')&&steps.classList.contains('hide')) howTo(); },4000);
+  addEventListener('appinstalled',()=>{ btn.classList.add('hide'); steps.classList.add('hide'); text.textContent='✔ अ‍ॅप इन्स्टॉल झाले. होम स्क्रीनवरील "VGPP आराखडा" चिन्ह दाबून अ‍ॅप उघडा.'; });
 })();
 </script>
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
-const APP_VERSION = 37;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
+const APP_VERSION = 39;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
 /* ---------- स्वयं-तपासणी: जुनी फाईल/कॅशे असल्यास आपोआप ताजे करतो ---------- */
 function hardReload(){
   try{ const t=+sessionStorage.getItem('yd_hr')||0; if(Date.now()-t<90000) return showFix(); sessionStorage.setItem('yd_hr',String(Date.now())); }catch(e){}
@@ -232,6 +265,7 @@ const store = {
 let token = store.get('yd_token'), S = null, section = 'a', editing = -1, combos = {}, timer = null;
 
 function toast(text, isErr){
+  if(text==='सत्र बदलले') return;
   const m=$('#msg'); m.textContent=text; m.className=isErr?'err':'';
   clearTimeout(m.t); m.t=setTimeout(()=>m.className='hide', isErr?9000:5000);
 }
@@ -239,11 +273,13 @@ $('#msg').onclick=()=>$('#msg').className='hide';
 
 async function api(action, body={}){
   if(!API_URL.startsWith('https://')) throw new Error('index.html मध्ये API_URL भरलेली नाही.');
-  let res;
+  let res; const tk=token;
   try{
     const r = await fetch(API_URL,{method:'POST',body:JSON.stringify({action,cv:APP_VERSION,token,...(body.pin!==undefined&&ad&&ad.uid?{uid:ad.uid}:{}),...body})});
     res = await r.json();
   }catch(e){ throw new Error('सर्व्हरशी संपर्क झाला नाही. इंटरनेट व Web App URL तपासा.'); }
+  /* लॉगआउट/दुसरा लॉगिन झाल्यावर जुन्या युजरचे उशिरा आलेले उत्तर वापरू नये (दुसऱ्या गावाची माहिती दिसण्याचे कारण) */
+  if(tk&&tk!==token&&!['login','logout'].includes(action)){ const e=new Error('सत्र बदलले'); e.stale=true; throw e; }
   if(!res.ok){
     const err=new Error(res.error); err.code=res.code;
     if(res.code==='AUTH'){ signOut(); }
@@ -948,6 +984,7 @@ function showPlan(){
   app.innerHTML=`
   <div class="card"><b>${esc(S.user.name)}</b> | ग्राम पंचायत: <b>${esc(g.name)}</b> | ता. ${esc(g.taluka)} | जि. ${esc(g.district)} | वर्ष: <b>${esc(S.master.fy)}</b>
     <button class="plain" id="out" style="float:right">लॉगआउट</button></div>
+  <div id="sumBox"></div>
   <div id="status"></div>
   <div class="row tabs" style="margin:0 0 10px"><button data-s="a">प्रपत्र - अ (वैयक्तीक कामे)</button><button data-s="b">प्रपत्र - ब (सामुहिक कामे)</button></div>
   <div class="card"><h2>ग्रामसभा ठराव क्रमांक व दिनांक (सर्व कामांसाठी)</h2><div class="grid">${field('thNo','ठराव क्रमांक','maxlength="60" autocomplete="off"')}<div><label for="thDt">ठरावाचा दिनांक</label><input id="thDt" type="date"></div></div><div class="muted" id="thSt">एकदा भरा - आपोआप जतन होते व सर्व कामांच्या Excel/PDF मध्ये येते (आराखड्यात काम नसले तरी चालेल).</div></div>
@@ -981,13 +1018,13 @@ function showPlan(){
     gp:combo($('#cGp'),'ग्राम पंचायत नाव',()=>opts([m().gp.name])),
     type:combo($('#cType'),'कामाचा प्रकार',()=>opts(m().types.filter(t=>sectionWorks().some(w=>w.type===t))),()=>{combos.work.set('');combos.unit.set('');calc();}),
     work:combo($('#cWork'),'प्रस्तावित कामांचे नाव',()=>sectionWorks().filter(w=>(!combos.type.value||w.type===combos.type.value)&&m().types.includes(w.type)).map(w=>({value:w.id,label:w.name})),id=>{
-      const w=m().works.find(x=>x.id===id); if(w)combos.type.set(w.type); combos.unit.set(w?w.units[0]:''); calc(); syncKind();}),
+      const w=m().works.find(x=>x.id===id); if(w)combos.type.set(w.type); combos.unit.set(w?w.units[0]:''); calc(); syncKind(); capQty();}),
     unit:combo($('#cUnit'),'एकक (काम निवडल्यावर आपोआप)',()=>{const w=m().works.find(x=>x.id===combos.work.value);return opts(w?w.units:[]);},()=>calc(),()=>{const w=combos.work&&m().works.find(x=>x.id===combos.work.value);return !w||w.units.length===1;}),
     agency:combo($('#cAg'),'कार्यान्वयीन यंत्रणा',()=>opts(m().agencies))
   };
   $('#out').onclick=()=>{api('logout').catch(()=>{});signOut();};
   document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{section=b.dataset.s;resetItem();drawTable();});
-  $('#qty').oninput=calc;
+  $('#qty').oninput=()=>{calc();capQty();};
   bindLocation();
   $('#item').onsubmit=e=>{e.preventDefault();addItem();};
   ['grs','mobile','officer','sarpanch'].forEach(k=>$('#'+k).oninput=e=>{S.sign[k]=e.target.value;changed();});
@@ -1024,6 +1061,7 @@ function calc(){
   $('#how').textContent=ok?`किंमत: ${rs(r.w.cost)} × ${r.n} ${u} = ${rs(r.cost)} | अकुशल: ${rs(r.w.unskilled)} × ${r.n} = ${rs(r.unskilled)} | मनुष्य दिवस: ${rs(r.unskilled)} ÷ ${r.div}${r.div!==S.master.wage?' (शेरा/Cost Basis)':''} = ${r.mandays}`:
     r?`दर: ${rs(r.w.cost)} प्रति ${u||'एकक'}`:'';
 }
+function capQty(){const w=S&&S.master&&S.master.works.find(x=>x.id===combos.work.value), q=$('#qty'); if(!q)return; if(w&&w.maxQty){q.max=w.maxQty;q.placeholder='कमाल '+w.maxQty; if(+q.value>w.maxQty){q.value=w.maxQty;calc();toast('या कामासाठी कमाल '+w.maxQty+' संख्या - आकडा '+w.maxQty+' केला.',true);}}else{q.removeAttribute('max');q.placeholder='';}}
 function isWell(){const w=S&&S.master&&S.master.works.find(x=>x.id===combos.work.value);return !!(w&&section==='a'&&/विहीर|विहिर|विहीरी|विहिरी/.test(w.name));}
 function syncKind(){
   const a=section==='a', well=isWell();
@@ -1255,7 +1293,7 @@ function addItem(){
   const place=isA?name:spot;
   const err = !combos.gp.value?'ग्राम पंचायत निवडा.' : !combos.ta.value?'तांत्रीक अधिकारी निवडा.' : !r?'प्रस्तावित काम निवडा.' :
     !isA&&!spot?'स्थळ / ठिकाण भरा.' : !isA&&!isMarathiPlace(spot)?'स्थळ / ठिकाण मराठीत भरा (मराठी कीबोर्ड वापरा).' :
-    !combos.agency.value?'कार्यान्वयीन यंत्रणा निवडा.' : !r.w.units.includes(combos.unit.value)?'एकक निवडा.' : !(qty>0)?'संख्या / हे.आर भरा.' :
+    !combos.agency.value?'कार्यान्वयीन यंत्रणा निवडा.' : !r.w.units.includes(combos.unit.value)?'एकक निवडा.' : !(qty>0)?'संख्या / हे.आर भरा.' : r.w.maxQty&&qty>r.w.maxQty?'या कामासाठी जास्तीत जास्त '+r.w.maxQty+' संख्या भरता येते (कामाच्या नावातच मोजमाप दिलेले आहे).' :
     ['नग','संख्या'].includes(combos.unit.value)&&qty%1!==0?combos.unit.value+' पूर्ण अंकात भरा.' :
     isA&&!name?'लाभार्थी नाव भरा.' : isA&&nameList_(name).length>1&&!(isWell()&&$('#wkind').value==='s')?'एकापेक्षा जास्त नावे फक्त सिंचन विहिरीच्या "सामूहिक" निवडीतच भरता येतात.' : isA&&!isEnglishName_(name)?'लाभार्थीचे नाव इंग्रजी अक्षरांत (A-Z) भरा.' :
     !(r.div>0)?'मजुरी दर उपलब्ध नाही.' :
@@ -1285,7 +1323,22 @@ function editItem(i){
   setMode('map'); $('#gpsInfo').textContent='Lat./Long. बदलायचे असल्यास वरील 3 पैकी एक पर्याय दाबा किंवा बॉक्सवर क्लिक करा (सध्याचे ठिकाण नकाशावर दिसेल).';
   $('#add').textContent=`✔ ओळ ${i+1} अद्ययावत करा`; calc(); $('#item').scrollIntoView({behavior:'smooth'});
 }
+function drawSummary(){
+  const b=$('#sumBox'); if(!b||!S) return;
+  const W={}; S.master.works.forEach(w=>W[w.id]=w);
+  const all=S.a.concat(S.b); let cost=0,unsk=0,md=0; const T={};
+  all.forEach(x=>{ const c=Number(x.cost)||0, w=W[x.workId], u=Math.min(c,w?w.unskilled*(Number(x.qty)||0):0);
+    cost+=c; unsk+=u; md+=Number(x.mandays)||0; const t=T[x.type]=T[x.type]||{n:0,c:0}; t.n++; t.c+=c; });
+  const f=v=>'₹'+(Math.round(v*100)/100).toLocaleString('en-IN'), sk=cost-unsk, pc=v=>cost>0?(Math.round(v*1000/cost)/10)+'%':'-';
+  const box=(l,v,cl)=>`<div class="sbox ${cl||''}"><small>${l}</small><b>${v}</b></div>`;
+  const types=['वैयक्तिक','सार्वजनिक','गट लाभार्थी'].filter(k=>T[k]||k!=='गट लाभार्थी');
+  b.innerHTML=`<div class="card sumcard"><h2>${esc(S.master.gp.name)} - आराखडा सारांश</h2><div class="sgrid">
+   ${box('एकूण कामे',all.length)}${box('एकूण अंदाजित रक्कम',f(cost),'c1')}${box('कुशल रक्कम',f(sk),'c2')}${box('अकुशल रक्कम',f(unsk),'c3')}
+   ${box('कुशल : अकुशल गुणोत्तर',pc(sk)+' : '+pc(unsk),'c2')}${box('एकूण मनुष्य दिवस',(Math.round(md*100)/100).toLocaleString('en-IN'),'c3')}
+   ${types.map(k=>box(k+' कामे',(T[k]?T[k].n:0)+' | '+f(T[k]?T[k].c:0))).join('')}</div></div>`;
+}
 function drawTable(){
+  drawSummary();
   if(!$('#table'))return;
   const g=S.master.gp, isA=section==='a';
   $('#title').innerHTML=`विकसित भारत - रोजगार व आजीविका हमी मिशन (ग्रामिण)<br>विकसित ग्राम पंचायत प्लॅनिंग (VGPP) तालुका :${esc(g.taluka)} जिल्हा- ${esc(g.district)}<br>${isA?'प्रस्तावित नविन वैयक्तीक कामे (प्रपत्र - अ)':'प्रस्तावित नविन सामुहिक कामे (प्रपत्र - ब)'}`;
@@ -1306,9 +1359,27 @@ function drawTable(){
 /* ---------- जतन व डाउनलोड ---------- */
 function saveFile(f){
   const bytes=Uint8Array.from(atob(f.data),c=>c.charCodeAt(0));
-  const url=URL.createObjectURL(new Blob([bytes],{type:f.type}));
-  const a=Object.assign(document.createElement('a'),{href:url,download:f.name});
-  document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),60000);
+  const blob=new Blob([bytes],{type:f.type}), url=URL.createObjectURL(blob), kb=Math.max(1,Math.round(bytes.length/1024)), isPdf=/pdf/i.test(f.type)||/\.pdf$/i.test(f.name);
+  let file=null; try{ file=new File([blob],f.name,{type:f.type}); }catch(e){}
+  const canShare=!!(file&&navigator.canShare&&navigator.canShare({files:[file]}));
+  let bx=$('#fileBox'); if(bx) bx.remove();
+  bx=document.createElement('div'); bx.id='fileBox';
+  bx.innerHTML=`<div class="fbc"><h2>✔ ${isPdf?'PDF':'Excel'} फाईल तयार आहे</h2>
+   <p class="fn">${esc(f.name)}<br><small>${kb} KB</small></p>
+   ${canShare?'<button id="fbShare">📤 उघडा / शेअर करा (WhatsApp, Drive, Files...)</button>':''}
+   <button id="fbDl">⬇ फोनमध्ये डाउनलोड करा</button>
+   ${isPdf?'<button id="fbView" class="plain">👁 PDF इथेच पहा</button>':''}
+   <div id="fbMsg" class="fbm"></div>
+   <button id="fbX" class="plain">बंद करा</button></div>`;
+  document.body.appendChild(bx);
+  const msg=t=>{$('#fbMsg').innerHTML=t;};
+  $('#fbX').onclick=()=>{bx.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);};
+  if(canShare) $('#fbShare').onclick=async()=>{ try{ await navigator.share({files:[file],title:f.name}); msg('✔ शेअर पूर्ण. फाईल उघडण्यासाठी निवडलेले अ‍ॅप वापरा.'); }catch(e){ if(e.name!=='AbortError') msg('शेअर होत नाही. "डाउनलोड करा" दाबा.'); } };
+  $('#fbDl').onclick=()=>{
+    const a=Object.assign(document.createElement('a'),{href:url,download:f.name}); document.body.appendChild(a); a.click(); a.remove();
+    msg('✔ डाउनलोड सुरू केले.<br><b>फाईल कुठे मिळेल:</b> फोनचे <b>Files / My Files</b> अ‍ॅप → <b>Downloads (डाउनलोड)</b> फोल्डर. किंवा Chrome मध्ये ⋮ → <b>Downloads</b>.<br>नाव: <b>'+esc(f.name)+'</b><br><small>सूचना (वरच्या पडद्यावर) येत नसेल तर "उघडा / शेअर करा" दाबा. WhatsApp/ईमेल अ‍ॅपमधील ब्राउझरमध्ये डाउनलोड होत नाही - लिंक Chrome मध्ये उघडा.</small>');
+  };
+  if(isPdf) $('#fbView').onclick=()=>{ const w=window.open(url,'_blank'); if(!w) msg('PDF पाहता येत नाही. "डाउनलोड करा" वापरा.'); };
 }
 let cached=null, lastSaved=null, lastErr='';
 async function save(){
