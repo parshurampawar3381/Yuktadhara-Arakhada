@@ -213,7 +213,7 @@ tbody tr:nth-child(even) td{background:#f4f8fc}
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
-const APP_VERSION = 39;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
+const APP_VERSION = 40;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
 /* ---------- स्वयं-तपासणी: जुनी फाईल/कॅशे असल्यास आपोआप ताजे करतो ---------- */
 function hardReload(){
   try{ const t=+sessionStorage.getItem('yd_hr')||0; if(Date.now()-t<90000) return showFix(); sessionStorage.setItem('yd_hr',String(Date.now())); }catch(e){}
@@ -543,7 +543,7 @@ async function drawDevWorks(){
     sug.querySelectorAll('[data-w]').forEach(d=>d.onclick=()=>{ const w=ws.find(x=>x.id===d.dataset.w); $('#wq').value=w.name; sug.classList.add('hide'); pick(w); }); };
   const pick=w=>{
     $('#we').innerHTML='';
-    $('#wsel').innerHTML=rawTable(['ID','काम','अंदाजित रक्कम (रु. प्रति एकक)','कुशल रक्कम','अकुशल रक्कम','बदल'],[[esc(w.id),esc(w.name),f2(w.cost),f2(w.skilled),f2(w.unskilled),`<button id="wbd">बदला</button>`]]);
+    $('#wsel').innerHTML=rawTable(['ID','काम','अंदाजित रक्कम (रु. प्रति एकक)','कुशल रक्कम','अकुशल रक्कम','कमाल संख्या','बदल'],[[esc(w.id),esc(w.name),f2(w.cost),f2(w.skilled),f2(w.unskilled),w.maxQty||'-',`<button id="wbd">बदला</button>`]]);
     $('#wbd').onclick=()=>edit(w); };
   const edit=w=>{
     $('#we').innerHTML=`<div class="card narrow"><h2>बदला: ${esc(w.id)}</h2>
@@ -552,7 +552,8 @@ async function drawDevWorks(){
      <div><label for="ewU">अकुशल रक्कम ₹</label><input id="ewU" type="number" step="any" min="0" value="${w.unskilled}"></div>
      <div><label for="ewS">कुशल रक्कम ₹ (आपोआप)</label><input id="ewS" readonly value="${w.skilled}"></div>
      <div><label for="ewP">अकुशल %</label><input id="ewP" type="number" step="any" min="0" max="100" value="${pc(w.unskilled,w.cost)}"></div>
-     <div><label for="ewQ">कुशल % (आपोआप)</label><input id="ewQ" readonly value="${Math.round((100-pc(w.unskilled,w.cost))*10)/10}"></div></div>
+     <div><label for="ewQ">कुशल % (आपोआप)</label><input id="ewQ" readonly value="${Math.round((100-pc(w.unskilled,w.cost))*10)/10}"></div>
+     <div><label for="ewM">कमाल संख्या (रिकामे = आपोआप, 0 = मर्यादा नाही)</label><input id="ewM" type="number" min="0" step="1" value="${esc(w.maxOv)}" placeholder="आपोआप: ${w.maxQty||'मर्यादा नाही'}"></div></div>
      <p class="muted">जतन केल्यावर बदल अ‍ॅप, Works शीट, सर्व जुने/नवीन आराखडे व Excel/PDF मध्ये आपोआप लागू होतो.</p>
      <div class="row"><button id="ewGo">✔ बदल जतन करा</button><button id="ewNo" class="plain">✖ रद्द करा</button></div></div>`;
     const sync=from=>{const c=+$('#ewC').value||0; if(from==='p') $('#ewU').value=Math.round(c*(+$('#ewP').value||0))/100; else $('#ewP').value=c>0?Math.round((+$('#ewU').value||0)*1000/c)/10:0; $('#ewS').value=Math.round((c-(+$('#ewU').value||0))*100)/100; $('#ewQ').value=Math.round((100-(+$('#ewP').value||0))*10)/10;};
@@ -560,7 +561,7 @@ async function drawDevWorks(){
     $('#ewNo').onclick=()=>{ $('#we').innerHTML=''; };
     $('#ewGo').onclick=e=>busy(e.target,async()=>{
       if(!confirm('"'+$('#ewN').value+'" मधील बदल सर्व आराखड्यांत लागू करायचे?')) return;
-      const x=await api('adminWorkEdit',{pin:a.pin,workId:w.id,name:$('#ewN').value,type:w.type,form:w.form,cost:$('#ewC').value,unskilled:$('#ewU').value||0,units:w.units,cat:w.cat,active:w.active});
+      const x=await api('adminWorkEdit',{pin:a.pin,workId:w.id,name:$('#ewN').value,type:w.type,form:w.form,cost:$('#ewC').value,unskilled:$('#ewU').value||0,units:w.units,cat:w.cat,active:w.active,maxQty:$('#ewM').value});
       toast('बदल लागू: '+x.items+' नोंदी, '+x.plans+' आराखडे अद्ययावत.'); drawDevWorks();
     });
     $('#we').scrollIntoView({behavior:'smooth'});
