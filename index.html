@@ -213,7 +213,7 @@ tbody tr:nth-child(even) td{background:#f4f8fc}
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
-const APP_VERSION = 40;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
+const APP_VERSION = 41;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
 /* ---------- स्वयं-तपासणी: जुनी फाईल/कॅशे असल्यास आपोआप ताजे करतो ---------- */
 function hardReload(){
   try{ const t=+sessionStorage.getItem('yd_hr')||0; if(Date.now()-t<90000) return showFix(); sessionStorage.setItem('yd_hr',String(Date.now())); }catch(e){}
@@ -1020,7 +1020,7 @@ function showPlan(){
     type:combo($('#cType'),'कामाचा प्रकार',()=>opts(m().types.filter(t=>sectionWorks().some(w=>w.type===t))),()=>{combos.work.set('');combos.unit.set('');calc();}),
     work:combo($('#cWork'),'प्रस्तावित कामांचे नाव',()=>sectionWorks().filter(w=>(!combos.type.value||w.type===combos.type.value)&&m().types.includes(w.type)).map(w=>({value:w.id,label:w.name})),id=>{
       const w=m().works.find(x=>x.id===id); if(w)combos.type.set(w.type); combos.unit.set(w?w.units[0]:''); calc(); syncKind(); capQty();}),
-    unit:combo($('#cUnit'),'एकक (काम निवडल्यावर आपोआप)',()=>{const w=m().works.find(x=>x.id===combos.work.value);return opts(w?w.units:[]);},()=>calc(),()=>{const w=combos.work&&m().works.find(x=>x.id===combos.work.value);return !w||w.units.length===1;}),
+    unit:combo($('#cUnit'),'एकक (काम निवडल्यावर आपोआप)',()=>{const w=m().works.find(x=>x.id===combos.work.value);return opts(w?w.units:[]);},()=>{calc();capQty();},()=>{const w=combos.work&&m().works.find(x=>x.id===combos.work.value);return !w||w.units.length===1;}),
     agency:combo($('#cAg'),'कार्यान्वयीन यंत्रणा',()=>opts(m().agencies))
   };
   $('#out').onclick=()=>{api('logout').catch(()=>{});signOut();};
@@ -1062,7 +1062,7 @@ function calc(){
   $('#how').textContent=ok?`किंमत: ${rs(r.w.cost)} × ${r.n} ${u} = ${rs(r.cost)} | अकुशल: ${rs(r.w.unskilled)} × ${r.n} = ${rs(r.unskilled)} | मनुष्य दिवस: ${rs(r.unskilled)} ÷ ${r.div}${r.div!==S.master.wage?' (शेरा/Cost Basis)':''} = ${r.mandays}`:
     r?`दर: ${rs(r.w.cost)} प्रति ${u||'एकक'}`:'';
 }
-function capQty(){const w=S&&S.master&&S.master.works.find(x=>x.id===combos.work.value), q=$('#qty'); if(!q)return; if(w&&w.maxQty){q.max=w.maxQty;q.placeholder='कमाल '+w.maxQty; if(+q.value>w.maxQty){q.value=w.maxQty;calc();toast('या कामासाठी कमाल '+w.maxQty+' संख्या - आकडा '+w.maxQty+' केला.',true);}}else{q.removeAttribute('max');q.placeholder='';}}
+function capQty(){const w=S&&S.master&&S.master.works.find(x=>x.id===combos.work.value), q=$('#qty'); if(!q)return; if(w&&w.maxQty){q.max=w.maxQty;q.placeholder='कमाल '+w.maxQty; if(+q.value>w.maxQty){const v=+q.value, u=combos.unit.value, len=/र\.?\s*मी|रनिंग|कि\.?\s*मी|की\.?\s*मी|मीटर|^\s*मी\.?\s*$/.test(u); const nv=(len&&v>=100&&v%100===0&&v/100<=w.maxQty)?v/100:w.maxQty; q.value=nv;calc();toast(nv===v/100?v+' '+u+' = '+nv+' नग (दर १०० '+u+' चा आहे).':'या कामासाठी कमाल '+w.maxQty+' संख्या - आकडा '+nv+' केला.',true);}}else{q.removeAttribute('max');q.placeholder='';}}
 function isWell(){const w=S&&S.master&&S.master.works.find(x=>x.id===combos.work.value);return !!(w&&section==='a'&&/विहीर|विहिर|विहीरी|विहिरी/.test(w.name));}
 function syncKind(){
   const a=section==='a', well=isWell();
@@ -1288,6 +1288,7 @@ $('#bhuGo').onclick=async()=>{
 
 /* ---------- यादी ---------- */
 function addItem(){
+  capQty();
   const r=amounts(combos.work.value,$('#qty').value,combos.unit.value);
   const lat=$('#lat').value.trim(), lng=$('#lng').value.trim(), qty=$('#qty').value;
   const isA=section==='a', name=isA?nameEn_($('#bname').value.trim()):'', spot=isA?'':$('#place').value.trim();
