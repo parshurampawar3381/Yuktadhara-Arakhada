@@ -124,9 +124,9 @@ tbody tr:nth-child(even) td{background:#f4f8fc}
 .sbox b{font-size:17px;color:#1b1b1b}
 .sbox.c1{background:#eaf2fb;border-color:#1f4e79}.sbox.c2{background:#e9f7ec;border-color:#2e7d32}.sbox.c3{background:#fff3e0;border-color:#e08a1e}
 
-#fileBox{position:fixed;inset:0;z-index:250;background:rgba(20,30,50,.7);display:flex;align-items:center;justify-content:center;padding:14px}
-#fileBox .fbc{background:#fff;border-radius:14px;border-top:6px solid #2e7d32;padding:16px;max-width:420px;width:100%;max-height:92vh;overflow:auto;text-align:center}
-#fileBox button{width:100%;margin:6px 0;font-size:18px;padding:12px}
+#fileBox,#bulkBox{position:fixed;inset:0;z-index:250;background:rgba(20,30,50,.7);display:flex;align-items:center;justify-content:center;padding:14px}
+#fileBox .fbc,#bulkBox .fbc{background:#fff;border-radius:14px;border-top:6px solid #2e7d32;padding:16px;max-width:420px;width:100%;max-height:92vh;overflow:auto;text-align:center}
+#fileBox button,#bulkBox button{width:100%;margin:6px 0;font-size:18px;padding:12px}
 #fileBox .fn{font-weight:900;word-break:break-all}
 #fileBox .fbm{text-align:left;line-height:1.5;margin:6px 0}
 #installChrome,#installCopy{width:min(100%,320px)}
@@ -213,7 +213,7 @@ tbody tr:nth-child(even) td{background:#f4f8fc}
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
-const APP_VERSION = 41;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
+const APP_VERSION = 43;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
 /* ---------- स्वयं-तपासणी: जुनी फाईल/कॅशे असल्यास आपोआप ताजे करतो ---------- */
 function hardReload(){
   try{ const t=+sessionStorage.getItem('yd_hr')||0; if(Date.now()-t<90000) return showFix(); sessionStorage.setItem('yd_hr',String(Date.now())); }catch(e){}
@@ -438,7 +438,7 @@ async function showAdminPlan(gpId,who,state){
   adRender(`${backBar()}
   <div class="card"><h2>${esc(who)}</h2><div style="text-align:center">ग्राम पंचायत: <b>${esc(p.gp)}</b> | ता. ${esc(p.taluka)} | वर्ष: <b>${esc(p.fy)}</b> | आवृत्ती ${esc(p.version)}<br>तयार: ${esc(p.createdBy)} (${esc(p.createdAt)}) | शेवटचा बदल: ${esc(p.updatedBy)} (${esc(p.updatedAt)})</div>
    <div class="row" style="justify-content:center">${r.years.length>1?r.years.map(y=>`<button class="${y===p.fy?'':'plain'}" data-fy="${esc(y)}">${esc(y)}</button>`).join(''):''}</div>
-   <div class="row" style="justify-content:center"><button id="adX">⬇ Excel</button><button id="adP">⬇ PDF</button><button id="adNX" class="plain">⬇ नवीन नमुना Excel</button><button id="adNP" class="plain">⬇ नवीन नमुना PDF</button></div></div>
+   <div class="row" style="justify-content:center"><button id="adX">⬇ Excel</button><button id="adP">⬇ PDF</button><button id="adNX" class="plain">⬇ नवीन नमुना Excel</button><button id="adNP" class="plain">⬇ नवीन नमुना PDF</button><button id="adUX" class="plain">⬇ अपलोड फॉरमॅट Excel</button><button id="adUP" class="plain">⬇ अपलोड फॉरमॅट PDF</button></div></div>
   <div class="card"><div class="row" style="justify-content:center"><button id="adDelPlan" class="plain">🗑 हा संपूर्ण आराखडा हटवा</button></div></div>
   ${section('प्रपत्र - अ (वैयक्तीक कामे)',p.a,'लाभार्थी नाव','a')}${section('प्रपत्र - ब (सामुहिक कामे)',p.b,'स्थळ / ठिकाण','b')}`);
   actionCells(p,gpId,p.fy);
@@ -454,6 +454,8 @@ async function showAdminPlan(gpId,who,state){
   const getN=async kind=>{const f=await api('adminNewFmt',{pin:a.pin,gpId,fy:p.fy,kind}); if(f.kind!==kind) throw new Error('Apps Script चा कोड जुना आहे: Code.gs, Excel.gs, NewFmt.gs बदलून Deploy → New version करा.'); saveFile(f.excel||f.pdf);};
   $('#adNX').onclick=e=>busy(e.target,()=>getN('excel'));
   $('#adNP').onclick=e=>busy(e.target,()=>getN('pdf'));
+  $('#adUX').onclick=e=>busy(e.target,()=>getN('upExcel'));
+  $('#adUP').onclick=e=>busy(e.target,()=>getN('upPdf'));
 }
 
 /* ---------- अ‍ॅडमिन: कामे बदला / हटवा, तालुकानिहाय एकत्रित ---------- */
@@ -628,6 +630,9 @@ async function drawTaluka(){
   <div class="row" style="justify-content:center"><button id="tWX" class="plain">⬇ कामनिहाय एकूण Excel</button><button id="tWP" class="plain">⬇ कामनिहाय एकूण PDF</button></div>
   <div class="card narrow"><h3>पंचायत समिती ठराव (या तालुक्यासाठी)</h3><div class="grid"><div><label for="tThNo">ठराव क्रमांक</label><input id="tThNo" maxlength="60" value="${esc(r.thiravNo||'')}" autocomplete="off"></div><div><label for="tThDt">ठरावाचा दिनांक</label><input id="tThDt" type="date" value="${esc(r.thiravDt||'')}"></div></div><div class="muted" id="tThSt">आपोआप जतन होते; सर्व तालुका फाईल्समध्ये येते.</div></div>
   <div class="row" style="justify-content:center"><button id="tNX" class="plain">⬇ नवीन नमुना तालुका गोषवारा Excel</button><button id="tNP" class="plain">⬇ नवीन नमुना तालुका गोषवारा PDF</button></div>
+  <div class="card narrow" style="background:#fff8e6"><h3>📦 प्रत्येक गावाची वेगळी फाईल (सर्व गावांची एकत्र zip)</h3><p class="muted">तालुक्यातील प्रत्येक गावाची स्वतंत्र फाईल एका zip मध्ये येते. गावे जास्त असल्यास वेळ लागतो; पडदा चालू ठेवा.</p>
+  <div class="row" style="justify-content:center"><button id="zGX" class="plain">⬇ पूर्ण आराखडा Excel (गावानुसार zip)</button><button id="zGP" class="plain">⬇ पूर्ण आराखडा PDF (गावानुसार zip)</button></div>
+  <div class="row" style="justify-content:center"><button id="zUX" class="plain">⬇ अपलोड फॉरमॅट Excel (गावानुसार zip)</button><button id="zUP" class="plain">⬇ अपलोड फॉरमॅट PDF (गावानुसार zip)</button></div></div>
   <p style="text-align:center;font-size:15px">एका गावाचा आराखडा पाहण्यासाठी/बदलण्यासाठी: ओळीतील ग्रामपंचायतीच्या नावावर क्लिक करा.</p></div>
   <div class="card"><h2>ग्रामपंचायतनिहाय आराखडे (क्लिक करून पाहा / बदला)</h2><div id="gpList"></div></div>
   ${tbl('प्रपत्र - अ (वैयक्तीक कामे)',r.a,'a')}${tbl('प्रपत्र - ब (सामुहिक कामे)',r.b,'b')}`);
@@ -644,6 +649,8 @@ async function drawTaluka(){
   const get=async kind=>{const f=await api('adminTalukaFiles',{pin:a.pin,taluka:tal,fy,kind,ta}); if(f.kind!==kind) throw new Error('Apps Script चा कोड जुना आहे: Code.gs व Excel.gs बदलून Deploy → New version करा (मार्गदर्शक पाहा).'); saveFile(f.excel||f.pdf);};
   $('#tX').onclick=e=>busy(e.target,()=>get('excel'));
   $('#tP').onclick=e=>busy(e.target,()=>get('pdf'));
+  {const zip=(id,kind,tag)=>$('#'+id).onclick=e=>busy(e.target,()=>bulkGps({pin:a.pin,taluka:tal,fy,kind,tag,only:ta?new Set(r.a.concat(r.b).map(x=>x.gpId)):null}));
+   zip('zGX','excel','पूर्ण_आराखडा_Excel'); zip('zGP','pdf','पूर्ण_आराखडा_PDF'); zip('zUX','upExcel','अपलोड_फॉरमॅट_Excel'); zip('zUP','upPdf','अपलोड_फॉरमॅट_PDF');}
   [['tNX','nfExcel'],['tNP','nfPdf'],['tGX','gpExcel'],['tGP','gpPdf'],['tWX','workExcel'],['tWP','workPdf']].forEach(([id,k])=>$('#'+id).onclick=e=>busy(e.target,()=>get(k)));
 }
 
@@ -1011,7 +1018,7 @@ function showPlan(){
   <div class="card"><h2>स्वाक्षरीसाठी नावे (ऐच्छिक)</h2><div class="grid">
     ${field('grs','ग्रामरोजगार सहाय्यक - नाव')}${field('mobile','मो नंबर')}${field('officer','ग्रामपंचायत अधिकारी - नाव')}${field('sarpanch','सरपंच - नाव')}</div></div>
   <div class="card row" style="justify-content:center">
-    <button id="save"></button><button id="dnx" class="plain">⬇ Excel</button><button id="dnp" class="plain">⬇ PDF</button><button id="discard" class="plain">बदल रद्द करा</button></div>`;
+    <button id="save"></button><button id="dnx" class="plain">⬇ Excel</button><button id="dnp" class="plain">⬇ PDF</button><button id="dux" class="plain">⬇ अपलोड फॉरमॅट Excel</button><button id="dup" class="plain">⬇ अपलोड फॉरमॅट PDF</button><button id="discard" class="plain">बदल रद्द करा</button></div>`;
 
   const m=()=>S.master;
   combos={
@@ -1033,6 +1040,8 @@ function showPlan(){
   $('#save').onclick=e=>busy(e.target,save);
   $('#dnx').onclick=e=>busy(e.target,()=>downloadNew('excel'));
   $('#dnp').onclick=e=>busy(e.target,()=>downloadNew('pdf'));
+  $('#dux').onclick=e=>busy(e.target,()=>downloadNew('upExcel'));
+  $('#dup').onclick=e=>busy(e.target,()=>downloadNew('upPdf'));
   $('#discard').onclick=()=>{ if(!confirm('जतन न केलेले सर्व बदल रद्द करायचे?'))return; store.set(draftKey(),null); busy($('#discard'),loadData); };
   fillSign(); resetItem(); drawStatus(); drawTable();
 }
@@ -1361,12 +1370,12 @@ function drawTable(){
 /* ---------- जतन व डाउनलोड ---------- */
 function saveFile(f){
   const bytes=Uint8Array.from(atob(f.data),c=>c.charCodeAt(0));
-  const blob=new Blob([bytes],{type:f.type}), url=URL.createObjectURL(blob), kb=Math.max(1,Math.round(bytes.length/1024)), isPdf=/pdf/i.test(f.type)||/\.pdf$/i.test(f.name);
+  const blob=new Blob([bytes],{type:f.type}), url=URL.createObjectURL(blob), kb=Math.max(1,Math.round(bytes.length/1024)), isPdf=/pdf/i.test(f.type)||/\.pdf$/i.test(f.name), isZip=/zip/i.test(f.type)||/\.zip$/i.test(f.name);
   let file=null; try{ file=new File([blob],f.name,{type:f.type}); }catch(e){}
   const canShare=!!(file&&navigator.canShare&&navigator.canShare({files:[file]}));
   let bx=$('#fileBox'); if(bx) bx.remove();
   bx=document.createElement('div'); bx.id='fileBox';
-  bx.innerHTML=`<div class="fbc"><h2>✔ ${isPdf?'PDF':'Excel'} फाईल तयार आहे</h2>
+  bx.innerHTML=`<div class="fbc"><h2>✔ ${isZip?'ZIP':isPdf?'PDF':'Excel'} फाईल तयार आहे</h2>
    <p class="fn">${esc(f.name)}<br><small>${kb} KB</small></p>
    ${canShare?'<button id="fbShare">📤 उघडा / शेअर करा (WhatsApp, Drive, Files...)</button>':''}
    <button id="fbDl">⬇ फोनमध्ये डाउनलोड करा</button>
@@ -1382,6 +1391,51 @@ function saveFile(f){
     msg('✔ डाउनलोड सुरू केले.<br><b>फाईल कुठे मिळेल:</b> फोनचे <b>Files / My Files</b> अ‍ॅप → <b>Downloads (डाउनलोड)</b> फोल्डर. किंवा Chrome मध्ये ⋮ → <b>Downloads</b>.<br>नाव: <b>'+esc(f.name)+'</b><br><small>सूचना (वरच्या पडद्यावर) येत नसेल तर "उघडा / शेअर करा" दाबा. WhatsApp/ईमेल अ‍ॅपमधील ब्राउझरमध्ये डाउनलोड होत नाही - लिंक Chrome मध्ये उघडा.</small>');
   };
   if(isPdf) $('#fbView').onclick=()=>{ const w=window.open(url,'_blank'); if(!w) msg('PDF पाहता येत नाही. "डाउनलोड करा" वापरा.'); };
+}
+/* ---------- सर्व गावांची फाईल एकत्र zip (ब्राउझरमध्येच; STORE पद्धत) ---------- */
+const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc32(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRC_T[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
+function zipStore(files){   /* files=[{name,bytes}] → Uint8Array */
+  const enc=new TextEncoder(), parts=[], cen=[]; let off=0;
+  const d=new Date(), dt=((d.getFullYear()-1980)<<9)|((d.getMonth()+1)<<5)|d.getDate(), tm=(d.getHours()<<11)|(d.getMinutes()<<5)|(d.getSeconds()>>1);
+  files.forEach(f=>{
+    const nm=enc.encode(f.name), crc=crc32(f.bytes), n=f.bytes.length;
+    const h=new DataView(new ArrayBuffer(30)); h.setUint32(0,0x04034b50,true); h.setUint16(4,20,true); h.setUint16(6,0x0800,true); h.setUint16(8,0,true); h.setUint16(10,tm,true); h.setUint16(12,dt,true); h.setUint32(14,crc,true); h.setUint32(18,n,true); h.setUint32(22,n,true); h.setUint16(26,nm.length,true); h.setUint16(28,0,true);
+    parts.push(new Uint8Array(h.buffer),nm,f.bytes);
+    const c=new DataView(new ArrayBuffer(46)); c.setUint32(0,0x02014b50,true); c.setUint16(4,20,true); c.setUint16(6,20,true); c.setUint16(8,0x0800,true); c.setUint16(10,0,true); c.setUint16(12,tm,true); c.setUint16(14,dt,true); c.setUint32(16,crc,true); c.setUint32(20,n,true); c.setUint32(24,n,true); c.setUint16(28,nm.length,true); c.setUint32(42,off,true);
+    cen.push(new Uint8Array(c.buffer),nm); off+=30+nm.length+n;
+  });
+  let cl=0; cen.forEach(x=>cl+=x.length);
+  const e=new DataView(new ArrayBuffer(22)); e.setUint32(0,0x06054b50,true); e.setUint16(8,files.length,true); e.setUint16(10,files.length,true); e.setUint32(12,cl,true); e.setUint32(16,off,true);
+  const all=parts.concat(cen,[new Uint8Array(e.buffer)]); let tot=0; all.forEach(x=>tot+=x.length);
+  const out=new Uint8Array(tot); let p=0; all.forEach(x=>{out.set(x,p);p+=x.length;}); return out;
+}
+function bytesB64(u8){let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s);}
+/** तालुक्यातील प्रत्येक गावाची फाईल (adminNewFmt: excel/pdf/upExcel/upPdf) एकेक करून आणून एका zip मध्ये */
+async function bulkGps(o){
+  const L=await api('adminTalukaGps',{pin:o.pin,taluka:o.taluka,fy:o.fy});
+  let gps=L.gps; if(o.only) gps=gps.filter(g=>o.only.has(g.gpId));
+  if(!gps.length) throw new Error('या निवडीत गावे नाहीत.');
+  let stop=false, ov=document.createElement('div'); ov.id='bulkBox';
+  ov.innerHTML=`<div class="fbc"><h2>📦 फाईल्स तयार होत आहेत</h2><p id="bkT"></p><div style="background:#eee;border-radius:8px;height:14px"><div id="bkB" style="background:#2e7d32;height:14px;border-radius:8px;width:0"></div></div><p class="muted">पडदा बंद करू नका / दुसऱ्या अ‍ॅपवर जाऊ नका.</p><button id="bkX" class="plain">✖ रद्द करा</button></div>`;
+  document.body.appendChild(ov); $('#bkX').onclick=()=>{stop=true;};
+  const files=[], bad=[], used={};
+  try{
+    for(let i=0;i<gps.length&&!stop;i++){
+      const g=gps[i]; $('#bkT').textContent=`${i+1} / ${gps.length} : ${g.gp}`; $('#bkB').style.width=Math.round(i/gps.length*100)+'%';
+      let f=null,err='';
+      for(let t=0;t<2&&!f;t++){ try{ const r=await api('adminNewFmt',{pin:o.pin,gpId:g.gpId,fy:L.fy,kind:o.kind}); if(r.kind!==o.kind) throw new Error('Apps Script चा कोड जुना आहे (Upload.gs/NewFmt.gs/Code.gs बदलून New version करा).'); f=r.excel||r.pdf; }catch(e){ err=e.message||String(e); if(/जुना आहे/.test(err)) throw e; } }
+      if(!f){ bad.push(g.gp+' : '+err); continue; }
+      let nm=f.name.replace(/[\\\/:*?"<>|]/g,'-'); if(used[nm]){ nm=(++used[nm])+'_'+nm; } else used[nm]=1;
+      files.push({name:nm,bytes:Uint8Array.from(atob(f.data),c=>c.charCodeAt(0))});
+    }
+  } finally { ov.remove(); }
+  if(stop) throw new Error('रद्द केले.');
+  if(bad.length) files.push({name:'त्रुटी_न_झालेली_गावे.txt',bytes:new TextEncoder().encode('ही गावे तयार झाली नाहीत:\n'+bad.join('\n'))});
+  if(!files.length) throw new Error('कोणतीही फाईल तयार झाली नाही.');
+  const z=zipStore(files);
+  saveFile({name:('VGPP_'+L.taluka+'_'+L.fy+'_'+o.tag+'.zip').replace(/[\\\/:*?"<>|]/g,'-'),type:'application/zip',data:bytesB64(z)});
+  if(bad.length) toast(bad.length+' गावांची फाईल तयार झाली नाही (zip मध्ये यादी आहे).',true);
 }
 let cached=null, lastSaved=null, lastErr='';
 async function save(){
