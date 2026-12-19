@@ -213,7 +213,7 @@ tbody tr:nth-child(even) td{background:#f4f8fc}
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
-const APP_VERSION = 43;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
+const APP_VERSION = 44;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
 /* ---------- स्वयं-तपासणी: जुनी फाईल/कॅशे असल्यास आपोआप ताजे करतो ---------- */
 function hardReload(){
   try{ const t=+sessionStorage.getItem('yd_hr')||0; if(Date.now()-t<90000) return showFix(); sessionStorage.setItem('yd_hr',String(Date.now())); }catch(e){}
@@ -631,6 +631,7 @@ async function drawTaluka(){
   <div class="card narrow"><h3>पंचायत समिती ठराव (या तालुक्यासाठी)</h3><div class="grid"><div><label for="tThNo">ठराव क्रमांक</label><input id="tThNo" maxlength="60" value="${esc(r.thiravNo||'')}" autocomplete="off"></div><div><label for="tThDt">ठरावाचा दिनांक</label><input id="tThDt" type="date" value="${esc(r.thiravDt||'')}"></div></div><div class="muted" id="tThSt">आपोआप जतन होते; सर्व तालुका फाईल्समध्ये येते.</div></div>
   <div class="row" style="justify-content:center"><button id="tNX" class="plain">⬇ नवीन नमुना तालुका गोषवारा Excel</button><button id="tNP" class="plain">⬇ नवीन नमुना तालुका गोषवारा PDF</button></div>
   <div class="card narrow" style="background:#fff8e6"><h3>📦 प्रत्येक गावाची वेगळी फाईल (सर्व गावांची एकत्र zip)</h3><p class="muted">तालुक्यातील प्रत्येक गावाची स्वतंत्र फाईल एका zip मध्ये येते. गावे जास्त असल्यास वेळ लागतो; पडदा चालू ठेवा.</p>
+  <details open style="margin:8px 0"><summary><b>गावे निवडा</b> (<span id="zCnt"></span>)</summary><div class="row" style="justify-content:center"><button id="zAll" class="plain">सर्व निवडा</button><button id="zNone" class="plain">एकही नाही</button></div><div id="zPick" style="max-height:220px;overflow:auto;text-align:left;columns:2;padding:6px"></div></details>
   <div class="row" style="justify-content:center"><button id="zGX" class="plain">⬇ पूर्ण आराखडा Excel (गावानुसार zip)</button><button id="zGP" class="plain">⬇ पूर्ण आराखडा PDF (गावानुसार zip)</button></div>
   <div class="row" style="justify-content:center"><button id="zUX" class="plain">⬇ अपलोड फॉरमॅट Excel (गावानुसार zip)</button><button id="zUP" class="plain">⬇ अपलोड फॉरमॅट PDF (गावानुसार zip)</button></div></div>
   <p style="text-align:center;font-size:15px">एका गावाचा आराखडा पाहण्यासाठी/बदलण्यासाठी: ओळीतील ग्रामपंचायतीच्या नावावर क्लिक करा.</p></div>
@@ -639,6 +640,9 @@ async function drawTaluka(){
   {const g={};r.a.concat(r.b).forEach(x=>{const o=g[x.gpId]=g[x.gpId]||{gpId:x.gpId,gp:x.gp,a:0,b:0,cost:0,md:0};(r.a.includes(x)?o.a++:o.b++);o.cost+=x.cost;o.md+=x.mandays;});
    const L=Object.values(g).sort((x,y)=>x.gp.localeCompare(y.gp,'mr'));
    $('#gpList').innerHTML=L.length?`<div class="scroll"><table><thead><tr><th>ग्राम पंचायत</th><th>अ</th><th>ब</th><th>किंमत</th><th>मनुष्य दिवस</th></tr></thead><tbody>${L.map(o=>`<tr data-g="${esc(o.gpId)}" data-n="${esc(o.gp)}"><td style="cursor:pointer;color:#0645ad;text-decoration:underline">${esc(o.gp)}</td><td>${o.a}</td><td>${o.b}</td><td>${o.cost}</td><td>${o.md}</td></tr>`).join('')}</tbody></table></div>`:'<p>या तालुक्यात या वर्षाचा एकही आराखडा नाही.</p>';
+   $('#zPick').innerHTML=L.map(o=>`<label style="display:block;font-size:16px"><input type="checkbox" class="zc" value="${esc(o.gpId)}" checked> ${esc(o.gp)}</label>`).join('');
+   const zc=()=>{$('#zCnt').textContent=document.querySelectorAll('.zc:checked').length+' / '+L.length+' निवडली';}; zc();
+   document.querySelectorAll('.zc').forEach(c=>c.onchange=zc); $('#zAll').onclick=()=>{document.querySelectorAll('.zc').forEach(c=>c.checked=true);zc();}; $('#zNone').onclick=()=>{document.querySelectorAll('.zc').forEach(c=>c.checked=false);zc();};
    $('#gpList').querySelectorAll('tr[data-g]').forEach(tr=>tr.onclick=()=>adPush(()=>showAdminPlan(tr.dataset.g,tr.dataset.n,{fy})));}
   $('#tTal').onchange=e=>{a.tTal=a.tal=e.target.value;a.tTa='';adShow();};
   {let tm; const sv=()=>{clearTimeout(tm);$('#tThSt').textContent='जतन होत आहे...';tm=setTimeout(async()=>{try{await api('adminSetTalukaThirav',{pin:a.pin,taluka:tal,no:$('#tThNo').value.trim(),dt:$('#tThDt').value});$('#tThSt').textContent='✓ जतन झाला.';}catch(e){$('#tThSt').textContent='जतन झाले नाही: '+(e.message||e);}},600);}; $('#tThNo').oninput=sv; $('#tThDt').onchange=sv; $('#tThDt').oninput=sv;}
@@ -649,7 +653,7 @@ async function drawTaluka(){
   const get=async kind=>{const f=await api('adminTalukaFiles',{pin:a.pin,taluka:tal,fy,kind,ta}); if(f.kind!==kind) throw new Error('Apps Script चा कोड जुना आहे: Code.gs व Excel.gs बदलून Deploy → New version करा (मार्गदर्शक पाहा).'); saveFile(f.excel||f.pdf);};
   $('#tX').onclick=e=>busy(e.target,()=>get('excel'));
   $('#tP').onclick=e=>busy(e.target,()=>get('pdf'));
-  {const zip=(id,kind,tag)=>$('#'+id).onclick=e=>busy(e.target,()=>bulkGps({pin:a.pin,taluka:tal,fy,kind,tag,only:ta?new Set(r.a.concat(r.b).map(x=>x.gpId)):null}));
+  {const zip=(id,kind,tag)=>$('#'+id).onclick=e=>busy(e.target,()=>bulkGps({pin:a.pin,taluka:tal,fy,kind,tag,only:new Set([...document.querySelectorAll('.zc:checked')].map(c=>c.value))}));
    zip('zGX','excel','पूर्ण_आराखडा_Excel'); zip('zGP','pdf','पूर्ण_आराखडा_PDF'); zip('zUX','upExcel','अपलोड_फॉरमॅट_Excel'); zip('zUP','upPdf','अपलोड_फॉरमॅट_PDF');}
   [['tNX','nfExcel'],['tNP','nfPdf'],['tGX','gpExcel'],['tGP','gpPdf'],['tWX','workExcel'],['tWP','workPdf']].forEach(([id,k])=>$('#'+id).onclick=e=>busy(e.target,()=>get(k)));
 }
@@ -1415,11 +1419,11 @@ function bytesB64(u8){let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromC
 async function bulkGps(o){
   const L=await api('adminTalukaGps',{pin:o.pin,taluka:o.taluka,fy:o.fy});
   let gps=L.gps; if(o.only) gps=gps.filter(g=>o.only.has(g.gpId));
-  if(!gps.length) throw new Error('या निवडीत गावे नाहीत.');
+  if(!gps.length) throw new Error('कृपया किमान एक गाव निवडा.');
   let stop=false, ov=document.createElement('div'); ov.id='bulkBox';
   ov.innerHTML=`<div class="fbc"><h2>📦 फाईल्स तयार होत आहेत</h2><p id="bkT"></p><div style="background:#eee;border-radius:8px;height:14px"><div id="bkB" style="background:#2e7d32;height:14px;border-radius:8px;width:0"></div></div><p class="muted">पडदा बंद करू नका / दुसऱ्या अ‍ॅपवर जाऊ नका.</p><button id="bkX" class="plain">✖ रद्द करा</button></div>`;
   document.body.appendChild(ov); $('#bkX').onclick=()=>{stop=true;};
-  const files=[], bad=[], used={};
+  const files=[], bad=[], used={}; let one=null;
   try{
     for(let i=0;i<gps.length&&!stop;i++){
       const g=gps[i]; $('#bkT').textContent=`${i+1} / ${gps.length} : ${g.gp}`; $('#bkB').style.width=Math.round(i/gps.length*100)+'%';
@@ -1427,12 +1431,13 @@ async function bulkGps(o){
       for(let t=0;t<2&&!f;t++){ try{ const r=await api('adminNewFmt',{pin:o.pin,gpId:g.gpId,fy:L.fy,kind:o.kind}); if(r.kind!==o.kind) throw new Error('Apps Script चा कोड जुना आहे (Upload.gs/NewFmt.gs/Code.gs बदलून New version करा).'); f=r.excel||r.pdf; }catch(e){ err=e.message||String(e); if(/जुना आहे/.test(err)) throw e; } }
       if(!f){ bad.push(g.gp+' : '+err); continue; }
       let nm=f.name.replace(/[\\\/:*?"<>|]/g,'-'); if(used[nm]){ nm=(++used[nm])+'_'+nm; } else used[nm]=1;
-      files.push({name:nm,bytes:Uint8Array.from(atob(f.data),c=>c.charCodeAt(0))});
+      one=f; files.push({name:nm,bytes:Uint8Array.from(atob(f.data),c=>c.charCodeAt(0))});
     }
   } finally { ov.remove(); }
   if(stop) throw new Error('रद्द केले.');
   if(bad.length) files.push({name:'त्रुटी_न_झालेली_गावे.txt',bytes:new TextEncoder().encode('ही गावे तयार झाली नाहीत:\n'+bad.join('\n'))});
   if(!files.length) throw new Error('कोणतीही फाईल तयार झाली नाही.');
+  if(files.length===1&&!bad.length&&one){ saveFile(one); return; }
   const z=zipStore(files);
   saveFile({name:('VGPP_'+L.taluka+'_'+L.fy+'_'+o.tag+'.zip').replace(/[\\\/:*?"<>|]/g,'-'),type:'application/zip',data:bytesB64(z)});
   if(bad.length) toast(bad.length+' गावांची फाईल तयार झाली नाही (zip मध्ये यादी आहे).',true);
