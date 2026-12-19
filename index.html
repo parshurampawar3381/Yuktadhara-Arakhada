@@ -213,7 +213,7 @@ tbody tr:nth-child(even) td{background:#f4f8fc}
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
-const APP_VERSION = 44;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
+const APP_VERSION = 45;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
 /* ---------- स्वयं-तपासणी: जुनी फाईल/कॅशे असल्यास आपोआप ताजे करतो ---------- */
 function hardReload(){
   try{ const t=+sessionStorage.getItem('yd_hr')||0; if(Date.now()-t<90000) return showFix(); sessionStorage.setItem('yd_hr',String(Date.now())); }catch(e){}
@@ -633,7 +633,7 @@ async function drawTaluka(){
   <div class="card narrow" style="background:#fff8e6"><h3>📦 प्रत्येक गावाची वेगळी फाईल (सर्व गावांची एकत्र zip)</h3><p class="muted">तालुक्यातील प्रत्येक गावाची स्वतंत्र फाईल एका zip मध्ये येते. गावे जास्त असल्यास वेळ लागतो; पडदा चालू ठेवा.</p>
   <details open style="margin:8px 0"><summary><b>गावे निवडा</b> (<span id="zCnt"></span>)</summary><div class="row" style="justify-content:center"><button id="zAll" class="plain">सर्व निवडा</button><button id="zNone" class="plain">एकही नाही</button></div><div id="zPick" style="max-height:220px;overflow:auto;text-align:left;columns:2;padding:6px"></div></details>
   <div class="row" style="justify-content:center"><button id="zGX" class="plain">⬇ पूर्ण आराखडा Excel (गावानुसार zip)</button><button id="zGP" class="plain">⬇ पूर्ण आराखडा PDF (गावानुसार zip)</button></div>
-  <div class="row" style="justify-content:center"><button id="zUX" class="plain">⬇ अपलोड फॉरमॅट Excel (गावानुसार zip)</button><button id="zUP" class="plain">⬇ अपलोड फॉरमॅट PDF (गावानुसार zip)</button></div></div>
+  <div class="row" style="justify-content:center"><button id="zUW" class="plain">⬇ अपलोड Excel (एकच फाईल, प्रत्येक गावाची शीट)</button><button id="zUX" class="plain">⬇ अपलोड Excel (गावानुसार वेगळ्या फाईल zip)</button><button id="zUP" class="plain">⬇ अपलोड फॉरमॅट PDF (गावानुसार zip)</button></div></div>
   <p style="text-align:center;font-size:15px">एका गावाचा आराखडा पाहण्यासाठी/बदलण्यासाठी: ओळीतील ग्रामपंचायतीच्या नावावर क्लिक करा.</p></div>
   <div class="card"><h2>ग्रामपंचायतनिहाय आराखडे (क्लिक करून पाहा / बदला)</h2><div id="gpList"></div></div>
   ${tbl('प्रपत्र - अ (वैयक्तीक कामे)',r.a,'a')}${tbl('प्रपत्र - ब (सामुहिक कामे)',r.b,'b')}`);
@@ -654,6 +654,7 @@ async function drawTaluka(){
   $('#tX').onclick=e=>busy(e.target,()=>get('excel'));
   $('#tP').onclick=e=>busy(e.target,()=>get('pdf'));
   {const zip=(id,kind,tag)=>$('#'+id).onclick=e=>busy(e.target,()=>bulkGps({pin:a.pin,taluka:tal,fy,kind,tag,only:new Set([...document.querySelectorAll('.zc:checked')].map(c=>c.value))}));
+   $('#zUW').onclick=e=>busy(e.target,async()=>{const ids=[...document.querySelectorAll('.zc:checked')].map(c=>c.value); if(!ids.length) throw new Error('कृपया किमान एक गाव निवडा.'); const x=await api('adminTalukaUp',{pin:a.pin,taluka:tal,fy,gpIds:ids}); saveFile(x.excel);});
    zip('zGX','excel','पूर्ण_आराखडा_Excel'); zip('zGP','pdf','पूर्ण_आराखडा_PDF'); zip('zUX','upExcel','अपलोड_फॉरमॅट_Excel'); zip('zUP','upPdf','अपलोड_फॉरमॅट_PDF');}
   [['tNX','nfExcel'],['tNP','nfPdf'],['tGX','gpExcel'],['tGP','gpPdf'],['tWX','workExcel'],['tWP','workPdf']].forEach(([id,k])=>$('#'+id).onclick=e=>busy(e.target,()=>get(k)));
 }
@@ -1002,7 +1003,7 @@ function showPlan(){
   <div class="card"><h2>ग्रामसभा ठराव क्रमांक व दिनांक (सर्व कामांसाठी)</h2><div class="grid">${field('thNo','ठराव क्रमांक','maxlength="60" autocomplete="off"')}<div><label for="thDt">ठरावाचा दिनांक</label><input id="thDt" type="date"></div></div><div class="muted" id="thSt">एकदा भरा - आपोआप जतन होते व सर्व कामांच्या Excel/PDF मध्ये येते (आराखड्यात काम नसले तरी चालेल).</div></div>
   <div class="card"><h2 id="formTitle"></h2><div id="addMsg"></div>
    <form id="item" novalidate><div class="grid">
-    <div id="cGp"></div>${field('moja','महसुली गाव (मौजा) - रिकामे ठेवल्यास ग्रामपंचायतीचे नाव येईल','lang="mr" maxlength="60" autocomplete="off"')}<div id="cTa"></div><div id="cType"></div><div id="cWork"></div><div id="kindBox" class="hide"><label for="wkind">लाभार्थी प्रकार</label><select id="wkind"><option value="v">वैयक्तिक</option><option value="s">सामूहिक (एकापेक्षा जास्त लाभार्थी)</option></select></div>
+    <div id="cGp"></div>${field('moja','महसुली गाव (मौजा) - रिकामे ठेवल्यास ग्रामपंचायतीचे नाव येईल','lang="mr" maxlength="60" autocomplete="off"')}<div id="cTa"></div><div id="cType"></div><div id="cWork"></div><div id="modelBox" class="hide" style="background:#fff3cd;border:2px solid #f0ad4e;border-radius:10px;padding:8px;margin:6px 0"><label for="modelSel"><b>📑 प्रकार निवडा (या कामाचे मॉडेल अंदाजपत्रक)</b></label><select id="modelSel"></select></div><div id="kindBox" class="hide"><label for="wkind">लाभार्थी प्रकार</label><select id="wkind"><option value="v">वैयक्तिक</option><option value="s">सामूहिक (एकापेक्षा जास्त लाभार्थी)</option></select></div>
     <div id="placeBox"><label for="place" id="placeLabel"></label><input id="place" lang="mr" maxlength="90" autocomplete="off"></div>
     <div id="cAg"></div><div id="cUnit"></div>
     ${field('qty','संख्या / हे.आर','type="number" min="0" step="any" inputmode="decimal"')}
@@ -1085,7 +1086,17 @@ function syncKind(){
   $('#multiHint').classList.toggle('hide',!(well&&$('#wkind').value==='s'));
   $('#bname').placeholder=(well&&$('#wkind').value==='s')?'e.g. Ram Pawar, Shyam Jadhav':'e.g. Ram Shankar Pawar';
   $('#bname').maxLength=(well&&$('#wkind').value==='s')?300:100;
+  syncModel();
 }
+/* काही कामांसाठी (उदा. चारा लागवड) "Any One" पर्यायांतून प्रकार निवडणे */
+function modelOpts(){ const w=S&&S.master.works.find(x=>x.id===combos.work.value); return (w&&w.opts)||[]; }
+function syncModel(v){
+  const o=modelOpts(), sel=$('#modelSel'), keep=v!==undefined?v:sel.value;
+  $('#modelBox').classList.toggle('hide',o.length<2);
+  sel.innerHTML='<option value="">— निवडा —</option>'+o.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join('');
+  sel.value=o.includes(keep)?keep:'';
+}
+function modelVal(){ const o=modelOpts(); return o.length===1?o[0]:(o.length?$('#modelSel').value:''); }
 function resetItem(){
   editing=-1; $('#item').reset();
   Object.values(combos).forEach(c=>c.set(''));
@@ -1308,13 +1319,14 @@ function addItem(){
   const place=isA?name:spot;
   const err = !combos.gp.value?'ग्राम पंचायत निवडा.' : !combos.ta.value?'तांत्रीक अधिकारी निवडा.' : !r?'प्रस्तावित काम निवडा.' :
     !isA&&!spot?'स्थळ / ठिकाण भरा.' : !isA&&!isMarathiPlace(spot)?'स्थळ / ठिकाण मराठीत भरा (मराठी कीबोर्ड वापरा).' :
+    modelOpts().length>1&&!$('#modelSel').value?'"प्रकार निवडा" मधून या कामाचा प्रकार निवडा.' :
     !combos.agency.value?'कार्यान्वयीन यंत्रणा निवडा.' : !r.w.units.includes(combos.unit.value)?'एकक निवडा.' : !(qty>0)?'संख्या / हे.आर भरा.' : r.w.maxQty&&qty>r.w.maxQty?'या कामासाठी जास्तीत जास्त '+r.w.maxQty+' संख्या भरता येते (कामाच्या नावातच मोजमाप दिलेले आहे).' :
     ['नग','संख्या'].includes(combos.unit.value)&&qty%1!==0?combos.unit.value+' पूर्ण अंकात भरा.' :
     isA&&!name?'लाभार्थी नाव भरा.' : isA&&nameList_(name).length>1&&!(isWell()&&$('#wkind').value==='s')?'एकापेक्षा जास्त नावे फक्त सिंचन विहिरीच्या "सामूहिक" निवडीतच भरता येतात.' : isA&&!isEnglishName_(name)?'लाभार्थीचे नाव इंग्रजी अक्षरांत (A-Z) भरा.' :
     !(r.div>0)?'मजुरी दर उपलब्ध नाही.' :
     (!lat&&!lng)?'Lat./Long. भरा: "करंट लोकेशन", "नकाशावर निवडा" किंवा "स्वतः भरा" यापैकी एक दाबा.' : checkLL(lat,lng);
   if(err) return toast(err,true);
-  const it={name,spot,ta:combos.ta.value,gp:combos.gp.value,type:r.w.type,work:r.w.name,workId:r.w.id,place,lat,lng,qty,unit:combos.unit.value,agency:combos.agency.value,cost:r.cost,mandays:r.mandays,moja:$('#moja').value.trim()};
+  const it={name,spot,ta:combos.ta.value,gp:combos.gp.value,type:r.w.type,work:r.w.name,workId:r.w.id,place,lat,lng,qty,unit:combos.unit.value,agency:combos.agency.value,cost:r.cost,mandays:r.mandays,moja:$('#moja').value.trim(),model:modelVal()};
   /* दुहेरी काम तपासणी (दुरुस्त होत असलेली ओळ वगळून) */
   const code=isA?'अ':'ब', mode=S.master.nameMatch;
   const j=findDuplicate(S[section].map((x,i)=>i===editing?null:x),code,it,mode);
@@ -1334,6 +1346,7 @@ function editItem(i){
   combos.ta.set(S.master.taLocked?S.master.tas[0]:it.ta); combos.type.set(it.type); combos.work.set(it.workId); combos.agency.set(it.agency);
   const w=S.master.works.find(x=>x.id===it.workId); combos.unit.set(it.unit||(w?w.units[0]:''));
   ['lat','lng','qty'].forEach(k=>$('#'+k).value=it[k]); $('#moja').value=it.moja||'';
+  syncModel(it.model||'');
   if(section==='a'){const p=it.name?it:splitPlace(it.place,'');$('#bname').value=p.name;$('#place').value='';$('#wkind').value=nameList_(p.name).length>1?'s':'v';syncKind();} else $('#place').value=it.place||'';
   setMode('map'); $('#gpsInfo').textContent='Lat./Long. बदलायचे असल्यास वरील 3 पैकी एक पर्याय दाबा किंवा बॉक्सवर क्लिक करा (सध्याचे ठिकाण नकाशावर दिसेल).';
   $('#add').textContent=`✔ ओळ ${i+1} अद्ययावत करा`; calc(); $('#item').scrollIntoView({behavior:'smooth'});
