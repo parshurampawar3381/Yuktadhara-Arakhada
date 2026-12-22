@@ -213,7 +213,7 @@ tbody tr:nth-child(even) td{background:#f4f8fc}
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
-const APP_VERSION = 45;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
+const APP_VERSION = 46;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
 /* ---------- स्वयं-तपासणी: जुनी फाईल/कॅशे असल्यास आपोआप ताजे करतो ---------- */
 function hardReload(){
   try{ const t=+sessionStorage.getItem('yd_hr')||0; if(Date.now()-t<90000) return showFix(); sessionStorage.setItem('yd_hr',String(Date.now())); }catch(e){}
@@ -587,11 +587,20 @@ async function drawDev(){
    <div><label for="nwK">वर्गवारी</label><select id="nwK"><option value="">आपोआप</option><option>अ</option><option>ब</option><option>क</option><option>ड</option></select></div></div>
    <p class="muted">कुशल रक्कम = अंदाजित − अकुशल (आपोआप). मनुष्य दिवस = अकुशल × संख्या ÷ मजुरी दर.</p>
    <div class="row"><button id="nwGo">+ काम जोडा</button></div></div>
+  <div class="card narrow" style="background:#e8f5e9"><h2>🔑 ईमेल OTP च्या जागी कोड द्या</h2>
+   <p class="muted">Google ची रोजची ईमेल मर्यादा संपली असेल तर युजरला इथून ६ तास चालणारा ६ अंकी कोड द्या. युजरने तो "ईमेलवर आलेला OTP" च्या जागी भरावा.</p>
+   <label for="rcK">प्रकार</label><select id="rcK"><option value="reg">नवीन नोंदणी (युजरचा ईमेल)</option><option value="fp">पासवर्ड रिकव्हरी (User ID किंवा ईमेल)</option></select>
+   <label for="rcE">ईमेल / User ID</label><input id="rcE" autocomplete="off" inputmode="email">
+   <div class="row" style="margin-top:10px"><button id="rcGo" class="plain">कोड तयार करा</button></div><div id="rcOut" style="margin-top:10px"></div></div>
   <div class="card narrow"><h2>काम सर्व ठिकाणांहून कायमचे काढा</h2>
    <p>निवडलेले काम सर्व GP/वर्षांच्या सर्व आराखड्यांतून (डेटासह) आणि Works शीटमधून काढले जाईल. नंतर सर्व ठिकाणी बेरीज, संख्या व अ.क्र. आपोआप जुळतात. काढलेल्या नोंदींची प्रत Sheet मधील <b>DeletedWorks</b> शीटमध्ये राहते.</p>
    <label for="dvW">काम निवडा</label><select id="dvW"><option value="">-- निवडा --</option>${ws.map(w=>`<option value="${esc(w.id)}">${esc(w.name)} [${esc(w.id)}] - ${w.count} नोंदी</option>`).join('')}</select>
    <div class="row" style="margin-top:10px"><button id="dvPrev" class="plain">आधी तपासा (किती नोंदी जातील)</button></div>
    <div id="dvOut" style="margin-top:10px"></div></div>`);
+  $('#rcGo').onclick=e=>busy(e.target,async()=>{
+    const r2=await api('adminRegCode',{pin:a.pin,kind:$('#rcK').value,key:$('#rcE').value});
+    $('#rcOut').innerHTML=`<div style="font-size:34px;font-weight:700;letter-spacing:6px;text-align:center;background:#fff;border:2px dashed #2e7d32;border-radius:10px;padding:10px">${esc(r2.code)}</div><p class="muted" style="text-align:center">${esc(r2.key)} साठी · ${r2.hours} तास चालतो · युजरला फोन/WhatsApp वर सांगा</p>`;
+  });
   $('#nwGo').onclick=e=>busy(e.target,async()=>{
     const r2=await api('adminWorkAdd',{pin:a.pin,name:$('#nwN').value,type:$('#nwT').value,form:$('#nwF').value,cost:$('#nwC').value,unskilled:$('#nwU').value||0,units:$('#nwUn').value,cat:$('#nwK').value});
     toast('काम जोडले: '+r2.id+' - '+r2.name); drawDev();
