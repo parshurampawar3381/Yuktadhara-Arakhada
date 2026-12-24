@@ -213,7 +213,7 @@ tbody tr:nth-child(even) td{background:#f4f8fc}
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
-const APP_VERSION = 47;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
+const APP_VERSION = 50;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
 /* ---------- स्वयं-तपासणी: जुनी फाईल/कॅशे असल्यास आपोआप ताजे करतो ---------- */
 function hardReload(){
   try{ const t=+sessionStorage.getItem('yd_hr')||0; if(Date.now()-t<90000) return showFix(); sessionStorage.setItem('yd_hr',String(Date.now())); }catch(e){}
@@ -277,7 +277,7 @@ async function api(action, body={}){
   let res; const tk=token, kg=ksGp;
   const payload=JSON.stringify({action,cv:APP_VERSION,token,...(ksGp?{ksGp}:{}),...(body.pin!==undefined&&ad&&ad.uid?{uid:ad.uid}:{}),...body});
   /* सर्व्हर व्यस्त असेल तर थोडे थांबून आपोआप पुन्हा प्रयत्न. ज्या विनंत्या दोनदा गेल्या तरी नुकसान नाही त्याच संपर्क तुटल्यावर पुन्हा पाठवतो. */
-  const safe=['publicData','login','data','savePlan','setThirav','getFiles','getNewFmt','adminStats','adminPlan','adminFiles','adminNewFmt','adminTaluka','adminTalukaFiles','adminTalukaGps','adminTalukaUp'].includes(action);
+  const safe=['publicData','getOtp','forgotStart','login','data','savePlan','setThirav','getFiles','getNewFmt','adminStats','adminPlan','adminFiles','adminNewFmt','adminTaluka','adminTalukaFiles','adminTalukaGps','adminTalukaUp'].includes(action);
   for(let n=0;;n++){
     res=null;
     try{ const r = await fetch(API_URL,{method:'POST',body:payload}); res = await r.json(); }catch(e){}
@@ -598,7 +598,7 @@ async function drawDev(){
    <p class="muted">कुशल रक्कम = अंदाजित − अकुशल (आपोआप). मनुष्य दिवस = अकुशल × संख्या ÷ मजुरी दर.</p>
    <div class="row"><button id="nwGo">+ काम जोडा</button></div></div>
   <div class="card narrow" style="background:#e8f5e9"><h2>🔑 ईमेल OTP च्या जागी कोड द्या</h2>
-   <p class="muted">Google ची रोजची ईमेल मर्यादा संपली असेल तर युजरला इथून ६ तास चालणारा ६ अंकी कोड द्या. युजरने तो "ईमेलवर आलेला OTP" च्या जागी भरावा.</p>
+   <p class="muted">Google ची रोजची ईमेल मर्यादा संपली असेल तर युजरला इथून ६ तास चालणारा ६ अंकी कोड द्या. युजरने तो OTP च्या जागी भरावा.</p>
    <label for="rcK">प्रकार</label><select id="rcK"><option value="reg">नवीन नोंदणी (युजरचा ईमेल)</option><option value="fp">पासवर्ड रिकव्हरी (User ID किंवा ईमेल)</option></select>
    <label for="rcE">ईमेल / User ID</label><input id="rcE" autocomplete="off" inputmode="email">
    <div class="row" style="margin-top:10px"><button id="rcGo" class="plain">कोड तयार करा</button></div><div id="rcOut" style="margin-top:10px"></div></div>
@@ -760,9 +760,10 @@ async function showRegister(){
   ${field('userId','नवीन User ID (इंग्रजी अक्षरे/अंक)','required minlength="4" maxlength="30" autocomplete="username"')}
   ${field('password','पासवर्ड (किमान ८ अक्षरे)','type="password" required minlength="8" autocomplete="new-password"')}
   ${field('password2','पासवर्ड पुन्हा','type="password" required autocomplete="new-password"')}
-  ${field('email','ईमेल (OTP व पासवर्ड रिकव्हरीसाठी)','type="email" required')}
-  <div class="row"><button type="button" id="otpBtn">ईमेलवर OTP पाठवा</button></div>
-  ${field('otp','ईमेलवर आलेला OTP','required inputmode="numeric" maxlength="6"')}
+  ${field('email','ईमेल (खरा ईमेल भरा)','type="email" required')}
+  <div class="row"><button type="button" id="otpBtn">माझा OTP दाखवा</button></div>
+  <div id="otpShow" class="hide" style="font-size:1.3rem;text-align:center;padding:8px">तुमचा OTP: <b id="otpVal" style="letter-spacing:3px"></b></div>
+  ${field('otp','वरील OTP टाका','required inputmode="numeric" maxlength="6"')}
   <label><input type="checkbox" id="declare" required>मी अधिकृत व्यक्ती असून भरलेली माहिती खरी आहे.</label>
   <div class="row"><button>नोंदणी करा</button><button type="button" class="plain" id="back">मागे</button></div></form></div>`;
   const tal=combo($('#rtal'),'तालुका (आधी निवडा)',()=>[...new Set(pub.gps.map(g=>g.taluka).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'mr')).map(x=>({value:x,label:x})),()=>{gp.set('');ksSel.clear();drawKs();});
@@ -780,7 +781,13 @@ async function showRegister(){
   const gp=combo($('#rgp'),'ग्राम पंचायत नाव',()=>pub.gps.filter(g=>g.taluka===tal.value).map(g=>({value:g.id,label:g.name})),null,()=>!tal.value);
   $('#role').onchange=drawKs;
   $('#back').onclick=showLogin;
-  $('#otpBtn').onclick=e=>{ if(!$('#email').reportValidity())return; busy(e.target,async()=>{await api('sendOtp',{email:$('#email').value});toast('OTP ईमेलवर पाठवला. Spam फोल्डरही तपासा.');});};
+  $('#otpBtn').onclick=e=>{
+    const gpId=isKs()?[...ksSel][0]:gp.value;
+    if(!gpId) return toast('आधी तालुका व गाव निवडा.',true);
+    if(!$('#mobile').reportValidity()||!$('#email').reportValidity()) return;
+    $('#otpShow').classList.add('hide');
+    busy(e.target,async()=>{const r=await api('getOtp',{gpId,email:$('#email').value,mobile:$('#mobile').value});$('#otpVal').textContent=r.otp;$('#otpShow').classList.remove('hide');});
+  };
   $('#f').onsubmit=e=>{e.preventDefault(); busy(e.submitter,async()=>{
     if(!tal.value) throw new Error('आधी तालुका निवडा.');
     if(isKs()&&!ksSel.size) throw new Error('किमान एक गाव निवडा.');
@@ -792,15 +799,18 @@ async function showRegister(){
   });};
 }
 function showForgot(){
-  app.innerHTML=`<div class="card narrow"><h2>User ID / पासवर्ड रिकव्हरी</h2>
-  ${field('key','User ID किंवा नोंदणीकृत ईमेल / मोबाईल')}
-  <div class="row"><button id="send">OTP पाठवा</button></div>
-  <form id="f">${field('otp','OTP','required inputmode="numeric" maxlength="6"')}${field('pw','नवीन पासवर्ड','type="password" required minlength="8" autocomplete="new-password"')}
+  app.innerHTML=`<div class="card narrow"><h2>पासवर्ड विसरलात?</h2>
+  <p class="muted">खालीलपैकी किमान <b>दोन</b> गोष्टी नोंदणीवेळी दिल्याप्रमाणे भरा.</p>
+  <form id="f">${field('uidf','User ID')}${field('emf','ईमेल','type="email"')}${field('mob','मोबाईल नंबर','inputmode="numeric" maxlength="10"')}
+  <div class="row"><button type="button" id="send">माझा OTP दाखवा</button></div>
+  <div id="otpShow" class="hide" style="font-size:1.3rem;text-align:center;padding:8px">User ID: <b id="idVal"></b><br>तुमचा OTP: <b id="otpVal" style="letter-spacing:3px"></b></div>
+  ${field('otp','वरील OTP टाका','required inputmode="numeric" maxlength="6"')}${field('pw','नवीन पासवर्ड (किमान ८ अक्षरे)','type="password" required minlength="8" autocomplete="new-password"')}
   <div class="row"><button>पासवर्ड बदला</button><button type="button" class="plain" id="back">मागे</button></div></form></div>`;
+  const who=()=>({userId:$('#uidf').value,email:$('#emf').value,mobile:$('#mob').value});
   $('#back').onclick=showLogin;
-  $('#send').onclick=e=>busy(e.target,async()=>{toast((await api('forgotStart',{key:$('#key').value})).message);});
+  $('#send').onclick=e=>{ $('#otpShow').classList.add('hide'); busy(e.target,async()=>{const r=await api('forgotStart',who());$('#idVal').textContent=r.userId;$('#otpVal').textContent=r.otp;$('#otpShow').classList.remove('hide');}); };
   $('#f').onsubmit=e=>{e.preventDefault(); busy(e.submitter,async()=>{
-    const r=await api('forgotFinish',{key:$('#key').value,otp:$('#otp').value,password:$('#pw').value}); toast(r.message); showLogin();
+    const r=await api('forgotFinish',{...who(),otp:$('#otp').value,password:$('#pw').value}); toast(r.message); showLogin();
   });};
 }
 function signOut(){ if($('#saveBar')) $('#saveBar').classList.add('hide'); setKsGp(null); token=null; store.set('yd_token',null); S=null; clearInterval(timer); $('#mapBox').classList.add('hide'); showLogin(); }
