@@ -1,5 +1,5 @@
 /* युक्तधारा VGPP - Service Worker (इन्स्टॉलसाठी आवश्यक). नवीन प्रकाशनात CACHE चा क्रमांक वाढवा. */
-const CACHE = 'vgpp-v50';
+const CACHE = 'vgpp-v51';
 const ASSETS = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => {
   self.skipWaiting();

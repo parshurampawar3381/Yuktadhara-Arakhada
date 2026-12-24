@@ -130,6 +130,9 @@ tbody tr:nth-child(even) td{background:#f4f8fc}
 #fileBox .fn{font-weight:900;word-break:break-all}
 #fileBox .fbm{text-align:left;line-height:1.5;margin:6px 0}
 #installChrome,#installCopy{width:min(100%,320px)}
+.otpbox{font-size:1.2rem;font-weight:700;text-align:center;padding:10px;background:#fff59d;color:#000;border:3px solid #000;border-radius:10px}
+.otpnum{display:block;font-size:2.4rem;font-weight:900;letter-spacing:6px;color:#000;animation:otpblink 1s steps(1,end) infinite}
+@keyframes otpblink{50%{opacity:.15}}
 </style>
 </head>
 <body>
@@ -213,7 +216,7 @@ tbody tr:nth-child(even) td{background:#f4f8fc}
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
-const APP_VERSION = 50;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
+const APP_VERSION = 51;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
 /* ---------- स्वयं-तपासणी: जुनी फाईल/कॅशे असल्यास आपोआप ताजे करतो ---------- */
 function hardReload(){
   try{ const t=+sessionStorage.getItem('yd_hr')||0; if(Date.now()-t<90000) return showFix(); sessionStorage.setItem('yd_hr',String(Date.now())); }catch(e){}
@@ -282,8 +285,9 @@ async function api(action, body={}){
     res=null;
     try{ const r = await fetch(API_URL,{method:'POST',body:payload}); res = await r.json(); }catch(e){}
     const again = res ? (!res.ok && (res.code==='BUSY' || (safe&&res.code==='TEMP'))) : safe;
-    if(!again||n>=3) break;
-    await new Promise(ok=>setTimeout(ok,[2000,5000,10000][n]+Math.random()*2000));
+    if(!again||n>=5) break;
+    if(n===0) toast('सर्व्हर व्यस्त आहे - आपोआप पुन्हा प्रयत्न करत आहे. पान बंद करू नका.');
+    await new Promise(ok=>setTimeout(ok,[2000,4000,7000,10000,15000][n]+Math.random()*2000));
   }
   if(!res) throw new Error('सर्व्हरशी संपर्क झाला नाही. इंटरनेट तपासा व थोड्या वेळाने पुन्हा प्रयत्न करा.');
   /* लॉगआउट/दुसरा लॉगिन झाल्यावर जुन्या युजरचे उशिरा आलेले उत्तर वापरू नये (दुसऱ्या गावाची माहिती दिसण्याचे कारण) */
@@ -762,7 +766,7 @@ async function showRegister(){
   ${field('password2','पासवर्ड पुन्हा','type="password" required autocomplete="new-password"')}
   ${field('email','ईमेल (खरा ईमेल भरा)','type="email" required')}
   <div class="row"><button type="button" id="otpBtn">माझा OTP दाखवा</button></div>
-  <div id="otpShow" class="hide" style="font-size:1.3rem;text-align:center;padding:8px">तुमचा OTP: <b id="otpVal" style="letter-spacing:3px"></b></div>
+  <div id="otpShow" class="hide otpbox">तुमचा OTP:<b id="otpVal" class="otpnum"></b></div>
   ${field('otp','वरील OTP टाका','required inputmode="numeric" maxlength="6"')}
   <label><input type="checkbox" id="declare" required>मी अधिकृत व्यक्ती असून भरलेली माहिती खरी आहे.</label>
   <div class="row"><button>नोंदणी करा</button><button type="button" class="plain" id="back">मागे</button></div></form></div>`;
@@ -803,7 +807,7 @@ function showForgot(){
   <p class="muted">खालीलपैकी किमान <b>दोन</b> गोष्टी नोंदणीवेळी दिल्याप्रमाणे भरा.</p>
   <form id="f">${field('uidf','User ID')}${field('emf','ईमेल','type="email"')}${field('mob','मोबाईल नंबर','inputmode="numeric" maxlength="10"')}
   <div class="row"><button type="button" id="send">माझा OTP दाखवा</button></div>
-  <div id="otpShow" class="hide" style="font-size:1.3rem;text-align:center;padding:8px">User ID: <b id="idVal"></b><br>तुमचा OTP: <b id="otpVal" style="letter-spacing:3px"></b></div>
+  <div id="otpShow" class="hide otpbox">User ID: <b id="idVal"></b><br>तुमचा OTP:<b id="otpVal" class="otpnum"></b></div>
   ${field('otp','वरील OTP टाका','required inputmode="numeric" maxlength="6"')}${field('pw','नवीन पासवर्ड (किमान ८ अक्षरे)','type="password" required minlength="8" autocomplete="new-password"')}
   <div class="row"><button>पासवर्ड बदला</button><button type="button" class="plain" id="back">मागे</button></div></form></div>`;
   const who=()=>({userId:$('#uidf').value,email:$('#emf').value,mobile:$('#mob').value});
