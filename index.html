@@ -213,7 +213,7 @@ tbody tr:nth-child(even) td{background:#f4f8fc}
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
-const APP_VERSION = 49;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
+const APP_VERSION = 51;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
 /* ---------- स्वयं-तपासणी: जुनी फाईल/कॅशे असल्यास आपोआप ताजे करतो ---------- */
 function hardReload(){
   try{ const t=+sessionStorage.getItem('yd_hr')||0; if(Date.now()-t<90000) return showFix(); sessionStorage.setItem('yd_hr',String(Date.now())); }catch(e){}
@@ -252,7 +252,7 @@ window.addEventListener('error',e=>{ if(e.message&&/Script error|ResizeObserver/
 window.addEventListener('unhandledrejection',e=>{ const r=e.reason; if(r&&r.code) return; reportErr('promise: '+(r&&r.message||r)); });
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) freshCheck(); });
 freshCheck(true);
-const API_URL = 'https://script.google.com/macros/s/AKfycbztgH-9pM4RFy3FoPgSPZeJIsuDtAtaVjFKjLE73bFN-bnSDuP6JJ6Iv8oXMtTXnBMi/exec';
+const API_URL = 'PASTE_WEB_APP_URL_HERE';
 /* ================================================== */
 
 const $ = s => document.querySelector(s);
@@ -297,7 +297,7 @@ async function api1(action, body={}){
 }
 async function busy(btn, fn){
   const old=btn.textContent; btn.disabled=true; btn.textContent='कृपया थांबा...';
-  try{ await fn(); }catch(e){ toast(e.message,true); }
+  try{ await fn(); }catch(e){ if(e&&e.code!=='DL') toast(e.message,true); }
   finally{ btn.disabled=false; btn.textContent=old; }
 }
 
@@ -365,22 +365,34 @@ function drawPin(){
 }
 /* डाउनलोड परवानगी: कुलूप असेल तर बटणे संदेशाशिवाय लपतात. dl = {x:Excel चालू?, p:PDF चालू?} */
 function dlHide(ids){ ids.forEach(id=>{const b=document.getElementById(id); if(!b) return; const row=b.parentElement; b.remove(); if(row&&row.classList.contains('row')&&!row.querySelector('button')) row.remove();}); }
-function dlApply(dl,xIds,pIds,zipCardId){
-  if(!dl) return; const bx=dl.x===false, bp=dl.p===false;
-  const zc=zipCardId&&document.getElementById(zipCardId)?document.getElementById(zipCardId).closest('.card'):null;
-  if(bx) dlHide(xIds); if(bp) dlHide(pIds);
-  if(zc&&bx&&bp) zc.remove();
+/* कुलूप असलेले बटण दिसते, पण दाबल्यावर काहीच होत नाही (संदेश/फाईल नाही). कुलूप निघाले असेल तर पुढच्याच क्लिकला फाईल मिळते. */
+async function dlOk(cx,c){
+  const get=()=>cx==='u'?S.dl:(ad&&ad.data&&ad.data.dl);
+  const d=get(); if(!d||d[c]!==false) return true;
+  try{
+    const r=cx==='u'?await api('dlState'):await api('adminDlState',{pin:ad.pin});
+    if(cx==='u') S.dl=r.dl; else if(ad&&ad.data) ad.data.dl=r.dl;
+    return !r.dl||r.dl[c]!==false;
+  }catch(e){ return false; }
+}
+function dlApply(cx,dl,g){
+  if(!dl) return;
+  'xpuv'.split('').forEach(c=>{ if(dl[c]!==false) return; (g[c]||[]).forEach(id=>{
+    const b=document.getElementById(id); if(!b||b.dataset.dlw) return; b.dataset.dlw='1';
+    const orig=b.onclick; b.onclick=async e=>{ if(await dlOk(cx,c)&&orig) return orig.call(b,e); };
+  }); });
 }
 async function drawDl(){
   const a=ad; adRender(`${backBar()}<div class="card narrow"><h2>⬇ Excel / PDF डाउनलोड परवानगी</h2>
-  <p class="muted">१) खाली यादीतून हवे ते निवडा (वरचे दोन "⭐ सर्व..." म्हणजे सर्वांसाठी एकदम). २) Excel / PDF / दोन्ही निवडा. ३) 🔒 कुलूप लावा किंवा 🔓 काढा. कुलूप असलेल्याला ती बटणे दिसत नाहीत (संदेश नाही).<br><b>तालुका अ‍ॅडमिनची कुलपे:</b> यादीत "तालुका अ‍ॅडमिन - (तालुका)" ही ओळ निवडा. त्यामुळे त्या तालुक्याच्या अ‍ॅडमिनच्या सर्व फाईल्स (गावाची फाईल, तालुका गोषवारा, कामनिहाय, zip, अपलोड फॉरमॅट) बंद होतात.</p><div id="dlBox">लोड होत आहे...</div></div>`);
+  <p class="muted">१) खाली यादीतून हवे ते निवडा (वरचे दोन "⭐ सर्व..." म्हणजे सर्वांसाठी एकदम). २) Excel / PDF / दोन्ही निवडा. ३) 🔒 कुलूप लावा किंवा 🔓 काढा. कुलूप असलेल्याला बटणे दिसतात पण दाबल्यावर काहीच होत नाही (संदेश नाही). कुलूप काढल्यावर लगेच फाईल मिळते.<br><b>तालुका अ‍ॅडमिनची कुलपे:</b> यादीत "तालुका अ‍ॅडमिन - (तालुका)" ही ओळ निवडा. त्यामुळे त्या तालुक्याच्या अ‍ॅडमिनच्या सर्व फाईल्स (गावाची फाईल, तालुका गोषवारा, कामनिहाय, zip, अपलोड फॉरमॅट) बंद होतात.</p><div id="dlBox">लोड होत आहे...</div></div>`);
   const r=await api('adminDl',{pin:a.pin,op:'list'}); if(ad!==a) return;
-  const st=e=>`Excel ${e.x?'🔓':'🔒'} · PDF ${e.p?'🔓':'🔒'}`;
+  const st=e=>`Excel ${e.x?'🔓':'🔒'} · PDF ${e.p?'🔓':'🔒'} · अपलोड Excel ${e.u?'🔓':'🔒'} · अपलोड PDF ${e.v?'🔓':'🔒'}`;
   const draw=()=>{
     const ts=[...new Set(r.users.map(u=>u.taluka).filter(Boolean))].sort((x,y)=>x.localeCompare(y,'mr'));
     $('#dlBox').innerHTML=`<label for="dlT">तालुका फिल्टर</label><select id="dlT"><option value="">सर्व</option>${ts.map(t=>`<option>${esc(t)}</option>`).join('')}</select>
     <label for="dlQ">शोधा</label><input id="dlQ" autocomplete="off" placeholder="नाव / User ID / गाव">
-    <label for="dlK">कोणती फाईल?</label><select id="dlK"><option value="x">फक्त Excel</option><option value="p">फक्त PDF</option><option value="xp">Excel व PDF दोन्ही</option></select>
+    <label>कोणत्या फाईल प्रकारासाठी? (एक किंवा अनेक निवडा)</label>
+    <div style="display:grid;gap:4px;margin:4px 0"><label><input type="checkbox" class="dlk" value="x" style="width:auto"> फक्त Excel (साधा / पूर्ण आराखडा, तालुका गोषवारा)</label><label><input type="checkbox" class="dlk" value="p" style="width:auto"> फक्त PDF (साधा / पूर्ण आराखडा, तालुका गोषवारा)</label><label><input type="checkbox" class="dlk" value="u" style="width:auto"> अपलोड फॉरमॅट Excel</label><label><input type="checkbox" class="dlk" value="v" style="width:auto"> अपलोड फॉरमॅट PDF</label></div>
     <div class="row" style="margin:8px 0"><button id="dlAll" class="plain">दिसणारे सर्व निवडा</button><button id="dlNone" class="plain">निवड काढा</button></div>
     <div class="row" style="margin:8px 0"><button id="dlLock">🔒 कुलूप लावा</button><button id="dlUnl" class="plain">🔓 कुलूप काढा</button></div>
     <div id="dlL" style="max-height:55vh;overflow:auto"></div>`;
@@ -394,7 +406,8 @@ async function drawDl(){
     $('#dlAll').onclick=()=>document.querySelectorAll('.dlc').forEach(c=>{ if(!c.value.endsWith('*')) c.checked=true; });
     $('#dlNone').onclick=()=>document.querySelectorAll('.dlc').forEach(c=>c.checked=false);
     const set=(locked)=>e=>busy(e.target,async()=>{const keys=[...document.querySelectorAll('.dlc:checked')].map(c=>c.value); if(!keys.length) throw new Error('कृपया किमान एक निवडा.');
-      const r2=await api('adminDl',{pin:a.pin,op:'set',keys,kinds:$('#dlK').value,locked}); if(ad!==a) return; Object.assign(r,r2); list(); toast('जतन झाले.');});
+      const kinds=[...document.querySelectorAll('.dlk:checked')].map(c=>c.value).join(''); if(!kinds) throw new Error('कृपया फाईल प्रकार निवडा.');
+      const r2=await api('adminDl',{pin:a.pin,op:'set',keys,kinds,locked}); if(ad!==a) return; Object.assign(r,r2); list(); toast('जतन झाले.');});
     $('#dlLock').onclick=set(true); $('#dlUnl').onclick=set(false);
   };
   draw();
@@ -500,7 +513,7 @@ async function showAdminPlan(gpId,who,state){
   $('#adNP').onclick=e=>busy(e.target,()=>getN('pdf'));
   $('#adUX').onclick=e=>busy(e.target,()=>getN('upExcel'));
   $('#adUP').onclick=e=>busy(e.target,()=>getN('upPdf'));
-  if(ad.data) dlApply(ad.data.dl,['adX','adNX','adUX'],['adP','adNP','adUP']);
+  if(ad.data) dlApply('a',ad.data.dl,{x:['adX','adNX'],p:['adP','adNP'],u:['adUX'],v:['adUP']});
 }
 
 /* ---------- अ‍ॅडमिन: कामे बदला / हटवा, तालुकानिहाय एकत्रित ---------- */
@@ -711,7 +724,7 @@ async function drawTaluka(){
    $('#zUW').onclick=e=>busy(e.target,async()=>{const ids=[...document.querySelectorAll('.zc:checked')].map(c=>c.value); if(!ids.length) throw new Error('कृपया किमान एक गाव निवडा.'); const x=await api('adminTalukaUp',{pin:a.pin,taluka:tal,fy,gpIds:ids}); saveFile(x.excel);});
    zip('zGX','excel','पूर्ण_आराखडा_Excel'); zip('zGP','pdf','पूर्ण_आराखडा_PDF'); zip('zUX','upExcel','अपलोड_फॉरमॅट_Excel'); zip('zUP','upPdf','अपलोड_फॉरमॅट_PDF');}
   [['tNX','nfExcel'],['tNP','nfPdf'],['tGX','gpExcel'],['tGP','gpPdf'],['tWX','workExcel'],['tWP','workPdf']].forEach(([id,k])=>$('#'+id).onclick=e=>busy(e.target,()=>get(k)));
-  if(ad.data) dlApply(ad.data.dl,['tNX','tGX','tWX','zGX','zUW','zUX'],['tNP','tGP','tWP','zGP','zUP'],'zUW');
+  if(ad.data) dlApply('a',ad.data.dl,{x:['tNX','tGX','tWX','zGX'],p:['tNP','tGP','tWP','zGP'],u:['zUW','zUX'],v:['zUP']});
 }
 
 /* ---------- शोधता येणारा dropdown ---------- */
@@ -1122,7 +1135,7 @@ function drawStatus(){
   $('#save').textContent=p?'✔ बदल जतन करा':'✔ आराखडा तयार व जतन करा';
   $('#save').disabled=!m.editOpen;
   $('#dnx').disabled=$('#dnp').disabled=!p||S.dirty;
-  dlApply(S.dl,['dnx','dux'],['dnp','dup']);
+  dlApply('u',S.dl,{x:['dnx'],p:['dnp'],u:['dux'],v:['dup']});
 }
 function calc(){
   if(!$('#cost'))return;
@@ -1497,7 +1510,7 @@ async function bulkGps(o){
     for(let i=0;i<gps.length&&!stop;i++){
       const g=gps[i]; $('#bkT').textContent=`${i+1} / ${gps.length} : ${g.gp}`; $('#bkB').style.width=Math.round(i/gps.length*100)+'%';
       let f=null,err='';
-      for(let t=0;t<2&&!f;t++){ try{ const r=await api('adminNewFmt',{pin:o.pin,gpId:g.gpId,fy:L.fy,kind:o.kind}); if(r.kind!==o.kind) throw new Error('Apps Script चा कोड जुना आहे (Upload.gs/NewFmt.gs/Code.gs बदलून New version करा).'); f=r.excel||r.pdf; }catch(e){ err=e.message||String(e); if(/जुना आहे/.test(err)) throw e; } }
+      for(let t=0;t<2&&!f;t++){ try{ const r=await api('adminNewFmt',{pin:o.pin,gpId:g.gpId,fy:L.fy,kind:o.kind}); if(r.kind!==o.kind) throw new Error('Apps Script चा कोड जुना आहे (Upload.gs/NewFmt.gs/Code.gs बदलून New version करा).'); f=r.excel||r.pdf; }catch(e){ err=e.message||String(e); if(/जुना आहे/.test(err)) throw e; if(e.code==='DL') throw e; } }
       if(!f){ bad.push(g.gp+' : '+err); continue; }
       let nm=f.name.replace(/[\\\/:*?"<>|]/g,'-'); if(used[nm]){ nm=(++used[nm])+'_'+nm; } else used[nm]=1;
       one=f; files.push({name:nm,bytes:Uint8Array.from(atob(f.data),c=>c.charCodeAt(0))});
