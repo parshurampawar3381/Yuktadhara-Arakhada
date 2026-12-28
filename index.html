@@ -252,7 +252,7 @@ window.addEventListener('error',e=>{ if(e.message&&/Script error|ResizeObserver/
 window.addEventListener('unhandledrejection',e=>{ const r=e.reason; if(r&&r.code) return; reportErr('promise: '+(r&&r.message||r)); });
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden) freshCheck(); });
 freshCheck(true);
-const API_URL = 'PASTE_WEB_APP_URL_HERE';
+const API_URL = 'https://script.google.com/macros/s/AKfycbztgH-9pM4RFy3FoPgSPZeJIsuDtAtaVjFKjLE73bFN-bnSDuP6JJ6Iv8oXMtTXnBMi/exec';
 /* ================================================== */
 
 const $ = s => document.querySelector(s);
