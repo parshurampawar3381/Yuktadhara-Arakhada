@@ -213,7 +213,7 @@ tbody tr:nth-child(even) td{background:#f4f8fc}
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
-const APP_VERSION = 48;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
+const APP_VERSION = 49;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
 /* ---------- स्वयं-तपासणी: जुनी फाईल/कॅशे असल्यास आपोआप ताजे करतो ---------- */
 function hardReload(){
   try{ const t=+sessionStorage.getItem('yd_hr')||0; if(Date.now()-t<90000) return showFix(); sessionStorage.setItem('yd_hr',String(Date.now())); }catch(e){}
@@ -363,31 +363,41 @@ function drawPin(){
   });};
   $('#pin').focus();
 }
-/* डाउनलोड परवानगी: कुलूप असेल तर बटणे संदेशाशिवाय लपतात */
+/* डाउनलोड परवानगी: कुलूप असेल तर बटणे संदेशाशिवाय लपतात. dl = {x:Excel चालू?, p:PDF चालू?} */
 function dlHide(ids){ ids.forEach(id=>{const b=document.getElementById(id); if(!b) return; const row=b.parentElement; b.remove(); if(row&&row.classList.contains('row')&&!row.querySelector('button')) row.remove();}); }
+function dlApply(dl,xIds,pIds,zipCardId){
+  if(!dl) return; const bx=dl.x===false, bp=dl.p===false;
+  const zc=zipCardId&&document.getElementById(zipCardId)?document.getElementById(zipCardId).closest('.card'):null;
+  if(bx) dlHide(xIds); if(bp) dlHide(pIds);
+  if(zc&&bx&&bp) zc.remove();
+}
 async function drawDl(){
-  const a=ad; adRender(`${backBar()}<div class="card narrow"><h2>⬇ Excel/PDF डाउनलोड परवानगी</h2><p class="muted">ज्याला 🔒 कुलूप लावाल त्याला Excel/PDF बटणे दिसणार नाहीत (कोणताही संदेश नाही). कुलूप काढल्यावर बटणे परत दिसतात. डिफॉल्ट: सर्वांना चालू.</p><div id="dlBox">लोड होत आहे...</div></div>`);
+  const a=ad; adRender(`${backBar()}<div class="card narrow"><h2>⬇ Excel / PDF डाउनलोड परवानगी</h2>
+  <p class="muted">१) खाली यादीतून हवे ते निवडा (वरचे दोन "⭐ सर्व..." म्हणजे सर्वांसाठी एकदम). २) Excel / PDF / दोन्ही निवडा. ३) 🔒 कुलूप लावा किंवा 🔓 काढा. कुलूप असलेल्याला ती बटणे दिसत नाहीत (संदेश नाही).<br><b>तालुका अ‍ॅडमिनची कुलपे:</b> यादीत "तालुका अ‍ॅडमिन - (तालुका)" ही ओळ निवडा. त्यामुळे त्या तालुक्याच्या अ‍ॅडमिनच्या सर्व फाईल्स (गावाची फाईल, तालुका गोषवारा, कामनिहाय, zip, अपलोड फॉरमॅट) बंद होतात.</p><div id="dlBox">लोड होत आहे...</div></div>`);
   const r=await api('adminDl',{pin:a.pin,op:'list'}); if(ad!==a) return;
-  const draw=r=>{
+  const st=e=>`Excel ${e.x?'🔓':'🔒'} · PDF ${e.p?'🔓':'🔒'}`;
+  const draw=()=>{
     const ts=[...new Set(r.users.map(u=>u.taluka).filter(Boolean))].sort((x,y)=>x.localeCompare(y,'mr'));
     $('#dlBox').innerHTML=`<label for="dlT">तालुका फिल्टर</label><select id="dlT"><option value="">सर्व</option>${ts.map(t=>`<option>${esc(t)}</option>`).join('')}</select>
     <label for="dlQ">शोधा</label><input id="dlQ" autocomplete="off" placeholder="नाव / User ID / गाव">
+    <label for="dlK">कोणती फाईल?</label><select id="dlK"><option value="x">फक्त Excel</option><option value="p">फक्त PDF</option><option value="xp">Excel व PDF दोन्ही</option></select>
     <div class="row" style="margin:8px 0"><button id="dlAll" class="plain">दिसणारे सर्व निवडा</button><button id="dlNone" class="plain">निवड काढा</button></div>
-    <div class="row" style="margin:8px 0"><button id="dlLock">🔒 निवडलेल्यांना कुलूप लावा</button><button id="dlUnl" class="plain">🔓 निवडलेल्यांचे कुलूप काढा</button></div>
+    <div class="row" style="margin:8px 0"><button id="dlLock">🔒 कुलूप लावा</button><button id="dlUnl" class="plain">🔓 कुलूप काढा</button></div>
     <div id="dlL" style="max-height:55vh;overflow:auto"></div>`;
     const rows=()=>{const t=$('#dlT').value,q=$('#dlQ').value.trim().toLowerCase();
-      const tl=r.talukas.filter(x=>!t||x.taluka===t).map(x=>({key:x.key,txt:'तालुका अ‍ॅडमिन - '+x.taluka,locked:x.locked,s:('तालुका '+x.taluka).toLowerCase()}));
-      const ul=r.users.filter(u=>!t||u.taluka===t).map(u=>({key:u.key,txt:u.gp+' ('+u.taluka+') - '+u.name+' ['+u.id+']',locked:u.locked,s:(u.gp+' '+u.name+' '+u.id).toLowerCase()}));
-      return tl.concat(ul).filter(x=>!q||x.s.includes(q));};
-    const list=()=>{$('#dlL').innerHTML=rows().map(x=>`<label style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #eee"><input type="checkbox" class="dlc" value="${esc(x.key)}" style="width:auto"><span style="flex:1">${esc(x.txt)}</span><b>${x.locked?'🔒':'🔓'}</b></label>`).join('')||'<p class="muted">काही नाही.</p>';};
+      const top=[{key:'u:*',txt:'⭐ सर्व ग्रामपंचायत युजर (सर्वांसाठी एकदम)',e:r.allUsers,s:'सर्व ग्रामपंचायत युजर'},{key:'t:*',txt:'⭐ सर्व तालुका अ‍ॅडमिन (सर्वांसाठी एकदम)',e:r.allTalukas,s:'सर्व तालुका अ‍ॅडमिन'}];
+      const tl=r.talukas.filter(x=>!t||x.taluka===t).map(x=>({key:x.key,txt:'तालुका अ‍ॅडमिन - '+x.taluka,e:x,s:('तालुका अ‍ॅडमिन '+x.taluka).toLowerCase()}));
+      const ul=r.users.filter(u=>!t||u.taluka===t).map(u=>({key:'u:'+u.id,txt:u.gp+' ('+u.taluka+') - '+u.name+' ['+u.id+']',e:u,s:(u.gp+' '+u.name+' '+u.id).toLowerCase()}));
+      return top.concat(tl,ul).filter(x=>!q||x.s.includes(q)||x.key.endsWith('*'));};
+    const list=()=>{$('#dlL').innerHTML=rows().map(x=>`<label style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #eee"><input type="checkbox" class="dlc" value="${esc(x.key)}" style="width:auto"><span style="flex:1">${esc(x.txt)}</span><b style="white-space:nowrap">${st(x.e)}</b></label>`).join('');};
     list(); $('#dlT').onchange=list; $('#dlQ').oninput=list;
-    $('#dlAll').onclick=()=>document.querySelectorAll('.dlc').forEach(c=>c.checked=true);
+    $('#dlAll').onclick=()=>document.querySelectorAll('.dlc').forEach(c=>{ if(!c.value.endsWith('*')) c.checked=true; });
     $('#dlNone').onclick=()=>document.querySelectorAll('.dlc').forEach(c=>c.checked=false);
     const set=(locked)=>e=>busy(e.target,async()=>{const keys=[...document.querySelectorAll('.dlc:checked')].map(c=>c.value); if(!keys.length) throw new Error('कृपया किमान एक निवडा.');
-      const r2=await api('adminDl',{pin:a.pin,op:'set',keys,locked}); if(ad!==a) return; r.users=r2.users; r.talukas=r2.talukas; list(); toast('जतन झाले.');});
+      const r2=await api('adminDl',{pin:a.pin,op:'set',keys,kinds:$('#dlK').value,locked}); if(ad!==a) return; Object.assign(r,r2); list(); toast('जतन झाले.');});
     $('#dlLock').onclick=set(true); $('#dlUnl').onclick=set(false);
   };
-  draw(r);
+  draw();
 }
 function bindRefresh(){
   $('#adRefresh').onclick=e=>{const a=ad;busy(e.target,async()=>{
@@ -490,7 +500,7 @@ async function showAdminPlan(gpId,who,state){
   $('#adNP').onclick=e=>busy(e.target,()=>getN('pdf'));
   $('#adUX').onclick=e=>busy(e.target,()=>getN('upExcel'));
   $('#adUP').onclick=e=>busy(e.target,()=>getN('upPdf'));
-  if(ad.data&&ad.data.dl===false) dlHide(['adX','adP','adNX','adNP','adUX','adUP']);
+  if(ad.data) dlApply(ad.data.dl,['adX','adNX','adUX'],['adP','adNP','adUP']);
 }
 
 /* ---------- अ‍ॅडमिन: कामे बदला / हटवा, तालुकानिहाय एकत्रित ---------- */
@@ -701,7 +711,7 @@ async function drawTaluka(){
    $('#zUW').onclick=e=>busy(e.target,async()=>{const ids=[...document.querySelectorAll('.zc:checked')].map(c=>c.value); if(!ids.length) throw new Error('कृपया किमान एक गाव निवडा.'); const x=await api('adminTalukaUp',{pin:a.pin,taluka:tal,fy,gpIds:ids}); saveFile(x.excel);});
    zip('zGX','excel','पूर्ण_आराखडा_Excel'); zip('zGP','pdf','पूर्ण_आराखडा_PDF'); zip('zUX','upExcel','अपलोड_फॉरमॅट_Excel'); zip('zUP','upPdf','अपलोड_फॉरमॅट_PDF');}
   [['tNX','nfExcel'],['tNP','nfPdf'],['tGX','gpExcel'],['tGP','gpPdf'],['tWX','workExcel'],['tWP','workPdf']].forEach(([id,k])=>$('#'+id).onclick=e=>busy(e.target,()=>get(k)));
-  if(ad.data&&ad.data.dl===false){ const z=$('#zUW'); if(z&&z.closest('.card')) z.closest('.card').remove(); dlHide(['tNX','tNP','tGX','tGP','tWX','tWP','zGX','zGP','zUW','zUX','zUP']); }
+  if(ad.data) dlApply(ad.data.dl,['tNX','tGX','tWX','zGX','zUW','zUX'],['tNP','tGP','tWP','zGP','zUP'],'zUW');
 }
 
 /* ---------- शोधता येणारा dropdown ---------- */
@@ -1112,7 +1122,7 @@ function drawStatus(){
   $('#save').textContent=p?'✔ बदल जतन करा':'✔ आराखडा तयार व जतन करा';
   $('#save').disabled=!m.editOpen;
   $('#dnx').disabled=$('#dnp').disabled=!p||S.dirty;
-  if(S.dl===false) dlHide(['dnx','dnp','dux','dup']);
+  dlApply(S.dl,['dnx','dux'],['dnp','dup']);
 }
 function calc(){
   if(!$('#cost'))return;
