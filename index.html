@@ -130,9 +130,6 @@ tbody tr:nth-child(even) td{background:#f4f8fc}
 #fileBox .fn{font-weight:900;word-break:break-all}
 #fileBox .fbm{text-align:left;line-height:1.5;margin:6px 0}
 #installChrome,#installCopy{width:min(100%,320px)}
-.otpbox{font-size:1.2rem;font-weight:700;text-align:center;padding:10px;background:#fff59d;color:#000;border:3px solid #000;border-radius:10px}
-.otpnum{display:block;font-size:2.4rem;font-weight:900;letter-spacing:6px;color:#000;animation:otpblink 1s steps(1,end) infinite}
-@keyframes otpblink{50%{opacity:.15}}
 </style>
 </head>
 <body>
@@ -216,7 +213,7 @@ tbody tr:nth-child(even) td{background:#f4f8fc}
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
-const APP_VERSION = 53;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
+const APP_VERSION = 54;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
 /* ---------- स्वयं-तपासणी: जुनी फाईल/कॅशे असल्यास आपोआप ताजे करतो ---------- */
 function hardReload(){
   try{ const t=+sessionStorage.getItem('yd_hr')||0; if(Date.now()-t<90000) return showFix(); sessionStorage.setItem('yd_hr',String(Date.now())); }catch(e){}
@@ -265,7 +262,6 @@ const store = {
   get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},
   set(k,v){try{v===null?localStorage.removeItem(k):localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 };
-let ksGp = store.get('yd_ksgp');
 let token = store.get('yd_token'), S = null, section = 'a', editing = -1, combos = {}, timer = null;
 
 function toast(text, isErr){
@@ -275,36 +271,33 @@ function toast(text, isErr){
 }
 $('#msg').onclick=()=>$('#msg').className='hide';
 
+/* "सर्व्हर व्यस्त" (लॉक मिळाला नाही) आल्यास काम चालूच झालेले नसते, म्हणून ३ वेळा आपोआप पुन्हा प्रयत्न */
 async function api(action, body={}){
-  if(!API_URL.startsWith('https://')) throw new Error('index.html मध्ये API_URL भरलेली नाही.');
-  let res; const tk=token, kg=ksGp;
-  const payload=JSON.stringify({action,cv:APP_VERSION,token,...(ksGp?{ksGp}:{}),...(body.pin!==undefined&&ad&&ad.uid?{uid:ad.uid}:{}),...body});
-  /* सर्व्हर व्यस्त असेल तर थोडे थांबून आपोआप पुन्हा प्रयत्न. ज्या विनंत्या दोनदा गेल्या तरी नुकसान नाही त्याच संपर्क तुटल्यावर पुन्हा पाठवतो. */
-  const safe=['publicData','getOtp','forgotStart','login','data','dlState','adminDlState','savePlan','setThirav','getFiles','getNewFmt','adminStats','adminPlan','adminFiles','adminNewFmt','adminTaluka','adminTalukaFiles','adminTalukaGps','adminTalukaUp'].includes(action);
-  for(let n=0;;n++){
-    res=null;
-    try{ const r = await fetch(API_URL,{method:'POST',body:payload}); res = await r.json(); }catch(e){}
-    const again = res ? (!res.ok && (res.code==='BUSY' || (safe&&res.code==='TEMP'))) : safe;
-    if(!again||n>=5) break;
-    if(n===0) toast('सर्व्हर व्यस्त आहे - आपोआप पुन्हा प्रयत्न करत आहे. पान बंद करू नका.');
-    await new Promise(ok=>setTimeout(ok,[2000,4000,7000,10000,15000][n]+Math.random()*2000));
+  for(let i=0;;i++){
+    try{ return await api1(action,body); }
+    catch(e){ if(i<3&&/सर्व्हर व्यस्त/.test(e.message||'')){ await new Promise(r=>setTimeout(r,2500*(i+1))); continue; } throw e; }
   }
-  if(!res) throw new Error('सर्व्हरशी संपर्क झाला नाही. इंटरनेट तपासा व थोड्या वेळाने पुन्हा प्रयत्न करा.');
+}
+async function api1(action, body={}){
+  if(!API_URL.startsWith('https://')) throw new Error('index.html मध्ये API_URL भरलेली नाही.');
+  let res; const tk=token;
+  try{
+    const r = await fetch(API_URL,{method:'POST',body:JSON.stringify({action,cv:APP_VERSION,token,...(body.pin!==undefined&&ad&&ad.uid?{uid:ad.uid}:{}),...body})});
+    res = await r.json();
+  }catch(e){ throw new Error('सर्व्हरशी संपर्क झाला नाही. इंटरनेट व Web App URL तपासा.'); }
   /* लॉगआउट/दुसरा लॉगिन झाल्यावर जुन्या युजरचे उशिरा आलेले उत्तर वापरू नये (दुसऱ्या गावाची माहिती दिसण्याचे कारण) */
-  if((tk&&tk!==token||kg!==ksGp)&&!['login','logout'].includes(action)){ const e=new Error('सत्र बदलले'); e.stale=true; throw e; }
+  if(tk&&tk!==token&&!['login','logout'].includes(action)){ const e=new Error('सत्र बदलले'); e.stale=true; throw e; }
   if(!res.ok){
     const err=new Error(res.error); err.code=res.code;
     if(res.code==='AUTH'){ signOut(); }
     if(res.code==='OLD'){ hardReload(); }
-    if(res.code==='KSGP'){ setKsGp(null); }
     throw err;
   }
   return res.data;
 }
-function setKsGp(v){ ksGp=v; store.set('yd_ksgp',v); }
 async function busy(btn, fn){
   const old=btn.textContent; btn.disabled=true; btn.textContent='कृपया थांबा...';
-  try{ await fn(); }catch(e){ toast(e.message,true); }
+  try{ await fn(); }catch(e){ if(e&&e.code!=='DL') toast(e.message,true); }
   finally{ btn.disabled=false; btn.textContent=old; }
 }
 
@@ -474,12 +467,12 @@ function drawAdmin(){
   adRender(`${backBar('<button id="adRefresh" class="plain">रिफ्रेश</button>')}
   <div class="card"><h2>अ‍ॅडमिन अहवाल${ad.scope?' - '+esc(ad.scope)+' तालुका':''} - ${esc(d.fy)}</h2><div style="text-align:center">वेळ: ${esc(d.time)}<br>यादी पाहण्यासाठी टॅबवर क्लिक करा.</div></div>
   ${talBar()}
-  ${ad.scope?'':'<div class="card"><button id="adDlBtn" style="width:100%">🔒 Excel/PDF डाउनलोड परवानगी (युजर/तालुका अ‍ॅडमिन) ›</button></div>'}
   <div class="card"><button id="adTalBtn" style="width:100%">🏘️ तालुकानिहाय एकत्रित कामे / आराखडे (पाहणे, बदल, हटवणे, Excel व PDF) ›</button></div>
   <div class="card stats">${Object.keys(TABS).map(k=>`<button data-tab="${k}"><b>${esc(d.counts[k])}</b>${TABS[k][0]} ›</button>`).join('')}</div>
   ${ad.scope?'':'<div class="card"><button id="adWkBtn" style="width:100%">📋 कामांची यादी: दर, कुशल/अकुशल रक्कम पाहणे व बदल ›</button></div>'}
+  ${ad.scope?'':'<div class="card"><button id="adDlBtn" style="width:100%">🔒 Excel/PDF डाउनलोड परवानगी (युजर/तालुका अ‍ॅडमिन) ›</button></div>'}
   ${ad.scope?'':'<div class="card"><button id="adDevBtn" class="plain" style="width:100%">🛠️ डेव्हलपर साधने: काम सर्व ठिकाणांहून कायमचे काढा ›</button></div>'}`);
-  bindRefresh(); bindTal(); $('#adTalBtn').onclick=()=>adPush(drawTaluka); if($('#adDlBtn')) $('#adDlBtn').onclick=()=>adPush(drawDl); if($('#adDevBtn')) $('#adDevBtn').onclick=()=>adPush(drawDev); if($('#adWkBtn')) $('#adWkBtn').onclick=()=>adPush(drawDevWorks);
+  bindRefresh(); bindTal(); $('#adTalBtn').onclick=()=>adPush(drawTaluka); if($('#adDevBtn')) $('#adDevBtn').onclick=()=>adPush(drawDev); if($('#adDlBtn')) $('#adDlBtn').onclick=()=>adPush(drawDl); if($('#adWkBtn')) $('#adWkBtn').onclick=()=>adPush(drawDevWorks);
   $('#admin').querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{const k=b.dataset.tab;adPush(()=>drawList(k));});
 }
 function drawList(k){
@@ -653,15 +646,20 @@ async function drawDev(){
    <p class="muted">कुशल रक्कम = अंदाजित − अकुशल (आपोआप). मनुष्य दिवस = अकुशल × संख्या ÷ मजुरी दर.</p>
    <div class="row"><button id="nwGo">+ काम जोडा</button></div></div>
   <div class="card narrow" style="background:#e8f5e9"><h2>🔑 ईमेल OTP च्या जागी कोड द्या</h2>
-   <p class="muted">Google ची रोजची ईमेल मर्यादा संपली असेल तर युजरला इथून ६ तास चालणारा ६ अंकी कोड द्या. युजरने तो OTP च्या जागी भरावा.</p>
+   <p class="muted">Google ची रोजची ईमेल मर्यादा संपली असेल तर युजरला इथून ६ तास चालणारा ६ अंकी कोड द्या. युजरने तो "ईमेलवर आलेला OTP" च्या जागी भरावा.</p>
    <label for="rcK">प्रकार</label><select id="rcK"><option value="reg">नवीन नोंदणी (युजरचा ईमेल)</option><option value="fp">पासवर्ड रिकव्हरी (User ID किंवा ईमेल)</option></select>
    <label for="rcE">ईमेल / User ID</label><input id="rcE" autocomplete="off" inputmode="email">
    <div class="row" style="margin-top:10px"><button id="rcGo" class="plain">कोड तयार करा</button></div><div id="rcOut" style="margin-top:10px"></div></div>
+   <div class="card narrow"><h2>📧 ईमेल चाचणी (OTP मेल येत नसल्यास)</h2><p class="muted">खाली तुमचा स्वतःचा ईमेल लिहून चाचणी मेल पाठवा. उरलेला दैनिक कोटा, पाठवणारे खाते आणि त्रुटी दिसेल.</p><label for="mtE">ईमेल</label><input id="mtE" type="email" autocomplete="off"><div class="row" style="margin-top:10px"><button id="mtGo" class="plain">चाचणी मेल पाठवा</button></div><div id="mtOut" style="margin-top:10px"></div></div>
   <div class="card narrow"><h2>काम सर्व ठिकाणांहून कायमचे काढा</h2>
    <p>निवडलेले काम सर्व GP/वर्षांच्या सर्व आराखड्यांतून (डेटासह) आणि Works शीटमधून काढले जाईल. नंतर सर्व ठिकाणी बेरीज, संख्या व अ.क्र. आपोआप जुळतात. काढलेल्या नोंदींची प्रत Sheet मधील <b>DeletedWorks</b> शीटमध्ये राहते.</p>
    <label for="dvW">काम निवडा</label><select id="dvW"><option value="">-- निवडा --</option>${ws.map(w=>`<option value="${esc(w.id)}">${esc(w.name)} [${esc(w.id)}] - ${w.count} नोंदी</option>`).join('')}</select>
    <div class="row" style="margin-top:10px"><button id="dvPrev" class="plain">आधी तपासा (किती नोंदी जातील)</button></div>
    <div id="dvOut" style="margin-top:10px"></div></div>`);
+  $('#mtGo').onclick=e=>busy(e.target,async()=>{
+    const r=await api('adminMailTest',{pin:a.pin,email:$('#mtE').value});
+    $('#mtOut').innerHTML=`<div style="padding:10px;border-radius:8px;background:${r.ok?'#e8f5e9':'#fdecea'}">${r.ok?'✅ मेल पाठवला (इनबॉक्स व Spam तपासा).':'❌ मेल पाठवता आला नाही.'}<br>उरलेला दैनिक कोटा: <b>${r.quota}</b><br>पाठवणारे खाते: <b>${esc(r.from||'अज्ञात')}</b>${r.error?`<br>त्रुटी: ${esc(r.error)}`:''}</div>`;
+  });
   $('#rcGo').onclick=e=>busy(e.target,async()=>{
     const r2=await api('adminRegCode',{pin:a.pin,kind:$('#rcK').value,key:$('#rcE').value});
     $('#rcOut').innerHTML=`<div style="font-size:34px;font-weight:700;letter-spacing:6px;text-align:center;background:#fff;border:2px dashed #2e7d32;border-radius:10px;padding:10px">${esc(r2.code)}</div><p class="muted" style="text-align:center">${esc(r2.key)} साठी · ${r2.hours} तास चालतो · युजरला फोन/WhatsApp वर सांगा</p>`;
@@ -794,7 +792,6 @@ function showLogin(){
   <div class="row"><a class="link" id="toReg" tabindex="0">नवीन युजर नोंदणी</a> | <a class="link" id="toFp" tabindex="0">User ID / पासवर्ड विसरलात?</a></div></div>`;
   $('#f').onsubmit=e=>{e.preventDefault(); busy(e.submitter,async()=>{
     if(!(await freshCheck(true))) return;
-    setKsGp(null);
     token=(await api('login',{userId:$('#uid').value,password:$('#pw').value})).token;
     store.set('yd_token',token); await loadData();
   });};
@@ -806,82 +803,49 @@ async function showRegister(){
   try{pub=await api('publicData');}catch(e){toast(e.message,true);return showLogin();}
   if(!pub.registrationOpen){toast('नोंदणी सध्या बंद आहे.',true);return showLogin();}
   app.innerHTML=`<div class="card narrow"><h2>अधिकृत युजर नोंदणी</h2>
-  <div class="note">एका ग्राम पंचायतीसाठी कमाल २ युजर. कृषी सहाय्यक १० पर्यंत गावे निवडू शकतो; एक गाव एकाच कृषी सहाय्यकाकडे.${pub.autoApprove?'':' अ‍ॅडमिन मंजुरीनंतरच लॉगिन करता येईल.'}</div>
+  <div class="note">एका ग्राम पंचायतीसाठी कमाल २ युजर.${pub.autoApprove?'':' अ‍ॅडमिन मंजुरीनंतरच लॉगिन करता येईल.'}</div>
   <form id="f" class="grid" style="grid-template-columns:1fr">
   <div id="rtal"></div><div id="rgp"></div>
   ${field('name','पूर्ण नाव','required')}
-  <div><label for="role">पदनाम</label><select id="role" required><option value="">निवडा</option><option>ग्रामपंचायत अधिकारी</option><option>ग्रामरोजगार सहाय्यक</option><option>तांत्रीक अधिकारी</option><option>सरपंच</option><option>डेटा एन्ट्री ऑपरेटर</option><option>कृषी सहाय्यक</option></select></div>
-  <div id="ksBox" class="hide"></div>
+  <div><label for="role">पदनाम</label><select id="role" required><option value="">निवडा</option><option>ग्रामपंचायत अधिकारी</option><option>ग्रामरोजगार सहाय्यक</option><option>तांत्रीक अधिकारी</option><option>सरपंच</option><option>डेटा एन्ट्री ऑपरेटर</option></select></div>
   ${field('mobile','मोबाईल नंबर','required inputmode="numeric" pattern="[6-9][0-9]{9}" maxlength="10"')}
   ${field('userId','नवीन User ID (इंग्रजी अक्षरे/अंक)','required minlength="4" maxlength="30" autocomplete="username"')}
   ${field('password','पासवर्ड (किमान ८ अक्षरे)','type="password" required minlength="8" autocomplete="new-password"')}
   ${field('password2','पासवर्ड पुन्हा','type="password" required autocomplete="new-password"')}
-  ${field('email','ईमेल (खरा ईमेल भरा)','type="email" required')}
-  <div class="row"><button type="button" id="otpBtn">माझा OTP दाखवा</button></div>
-  <p id="otpErr" role="alert" style="color:#b00020;font-weight:700;text-align:center"></p>
-  <div id="otpShow" class="hide otpbox">तुमचा OTP:<b id="otpVal" class="otpnum"></b></div>
-  ${field('otp','वरील OTP टाका','required inputmode="numeric" maxlength="6"')}
+  ${field('email','ईमेल (OTP व पासवर्ड रिकव्हरीसाठी)','type="email" required')}
+  <div class="row"><button type="button" id="otpBtn">ईमेलवर OTP पाठवा</button></div>
+  ${field('otp','ईमेलवर आलेला OTP','required inputmode="numeric" maxlength="6"')}
   <label><input type="checkbox" id="declare" required>मी अधिकृत व्यक्ती असून भरलेली माहिती खरी आहे.</label>
   <div class="row"><button>नोंदणी करा</button><button type="button" class="plain" id="back">मागे</button></div></form></div>`;
-  const tal=combo($('#rtal'),'तालुका (आधी निवडा)',()=>[...new Set(pub.gps.map(g=>g.taluka).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'mr')).map(x=>({value:x,label:x})),()=>{gp.set('');ksSel.clear();drawKs();});
-  const ksSel=new Set(), ksTaken=new Set(pub.ksTaken||[]), ksMax=pub.ksMax||10, isKs=()=>$('#role').value==='कृषी सहाय्यक';
-  function drawKs(){
-    $('#ksBox').classList.toggle('hide',!isKs()); $('#rgp').classList.toggle('hide',isKs());
-    if(!isKs()) return;
-    const list=pub.gps.filter(g=>g.taluka===tal.value&&!ksTaken.has(g.id)).sort((a,b)=>a.name.localeCompare(b.name,'mr'));
-    $('#ksBox').innerHTML=`<label>गावे निवडा (कमाल ${ksMax}) - निवडली: <b id="ksN">${ksSel.size}</b></label><div style="max-height:220px;overflow:auto;border:1px solid #ccc;border-radius:8px;padding:8px">${!tal.value?'आधी तालुका निवडा.':list.length?list.map(g=>`<label style="display:block"><input type="checkbox" class="ksc" value="${esc(g.id)}" ${ksSel.has(g.id)?'checked':''} style="width:auto"> ${esc(g.name)}</label>`).join(''):'या तालुक्यात निवडण्यासाठी गाव शिल्लक नाही.'}</div>`;
-    $('#ksBox').querySelectorAll('.ksc').forEach(c=>c.onchange=()=>{
-      if(c.checked&&ksSel.size>=ksMax){c.checked=false;return toast('जास्तीत जास्त '+ksMax+' गावे निवडता येतात.',true);}
-      c.checked?ksSel.add(c.value):ksSel.delete(c.value); $('#ksN').textContent=ksSel.size;
-    });
-  }
+  const tal=combo($('#rtal'),'तालुका (आधी निवडा)',()=>[...new Set(pub.gps.map(g=>g.taluka).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'mr')).map(x=>({value:x,label:x})),()=>gp.set(''));
   const gp=combo($('#rgp'),'ग्राम पंचायत नाव',()=>pub.gps.filter(g=>g.taluka===tal.value).map(g=>({value:g.id,label:g.name})),null,()=>!tal.value);
-  $('#role').onchange=drawKs;
   $('#back').onclick=showLogin;
-  $('#otpBtn').onclick=e=>{
-    const gpId=isKs()?[...ksSel][0]:gp.value;
-    if(!gpId) return toast('आधी तालुका व गाव निवडा.',true);
-    if(!$('#mobile').reportValidity()||!$('#email').reportValidity()) return;
-    busy(e.target,()=>askOtp('getOtp',{gpId,email:$('#email').value,mobile:$('#mobile').value},r=>{$('#otpVal').textContent=r.otp;}));
-  };
+  $('#otpBtn').onclick=e=>{ if(!$('#email').reportValidity())return; busy(e.target,async()=>{const r=await api('sendOtp',{email:$('#email').value}); if(r.otp){ $('#otp').value=r.otp; showOtp(r.otp); } else toast('OTP ईमेलवर पाठवला. Spam फोल्डरही तपासा.');});};
   $('#f').onsubmit=e=>{e.preventDefault(); busy(e.submitter,async()=>{
     if(!tal.value) throw new Error('आधी तालुका निवडा.');
-    if(isKs()&&!ksSel.size) throw new Error('किमान एक गाव निवडा.');
-    if(!isKs()&&!gp.value) throw new Error('ग्राम पंचायत निवडा.');
+    if(!gp.value) throw new Error('ग्राम पंचायत निवडा.');
     if($('#password').value!==$('#password2').value) throw new Error('दोन्ही पासवर्ड जुळत नाहीत.');
-    const user={gpId:gp.value,taluka:tal.value,declare:$('#declare').checked,ksGps:isKs()?[...ksSel]:[]};
+    const user={gpId:gp.value,taluka:tal.value,declare:$('#declare').checked};
     ['name','role','mobile','userId','password','email'].forEach(k=>user[k]=$('#'+k).value);
     const r=await api('register',{user,otp:$('#otp').value}); toast(r.message); showLogin();
   });};
 }
-/* OTP मागणे: आला तर दाखवतो; नाही आला तर कारण त्याच चौकटीत */
-async function askOtp(action,data,show){
-  const box=$('#otpShow'), err=$('#otpErr'); box.classList.add('hide'); err.textContent='OTP आणत आहे... थांबा.';
-  try{
-    const r=await api(action,data);
-    if(!r||!r.otp) throw new Error('अवैध विनंती');
-    show(r); err.textContent=''; box.classList.remove('hide');
-  }catch(x){
-    err.textContent=/अवैध विनंती/.test(x.message)?'OTP आला नाही: Apps Script मधील Code.gs जुना आहे. अ‍ॅडमिनने नवीन Code.gs टाकून New version deploy करावे.':'OTP आला नाही: '+x.message;
-  }
-}
+/* OTP युजरच्या स्क्रीनवर दाखवतो (ईमेल बंद असताना) */
+function showOtp(o){ let b=document.getElementById('otpShow'); if(!b){ b=document.createElement('div'); b.id='otpShow'; b.style.cssText='margin:10px 0;padding:12px;border-radius:8px;background:#e8f5e9;font-size:18px;text-align:center'; const f=document.getElementById('otp'); f.parentElement.before(b); } b.innerHTML='तुमचा OTP: <b style="font-size:26px;letter-spacing:3px">'+esc(o)+'</b><br><small>खालील OTP रकान्यात आपोआप भरला आहे. १० मिनिटांत वापरा.</small>'; }
 function showForgot(){
-  app.innerHTML=`<div class="card narrow"><h2>पासवर्ड विसरलात?</h2>
-  <p class="muted">खालीलपैकी किमान <b>दोन</b> गोष्टी नोंदणीवेळी दिल्याप्रमाणे भरा.</p>
-  <form id="f">${field('uidf','User ID')}${field('emf','ईमेल','type="email"')}${field('mob','मोबाईल नंबर','inputmode="numeric" maxlength="10"')}
-  <div class="row"><button type="button" id="send">माझा OTP दाखवा</button></div>
-  <p id="otpErr" role="alert" style="color:#b00020;font-weight:700;text-align:center"></p>
-  <div id="otpShow" class="hide otpbox">User ID: <b id="idVal"></b><br>तुमचा OTP:<b id="otpVal" class="otpnum"></b></div>
-  ${field('otp','वरील OTP टाका','required inputmode="numeric" maxlength="6"')}${field('pw','नवीन पासवर्ड (किमान ८ अक्षरे)','type="password" required minlength="8" autocomplete="new-password"')}
+  app.innerHTML=`<div class="card narrow"><h2>User ID / पासवर्ड रिकव्हरी</h2>
+  ${field('key','User ID किंवा नोंदणीकृत ईमेल / मोबाईल')}
+  ${field('fmob','नोंदणीत दिलेला मोबाईल नंबर (पडताळणीसाठी)','inputmode="numeric" maxlength="10"')}
+  <div class="row"><button id="send">OTP पाठवा</button></div>
+  <form id="f">${field('otp','OTP','required inputmode="numeric" maxlength="6"')}${field('pw','नवीन पासवर्ड','type="password" required minlength="8" autocomplete="new-password"')}
   <div class="row"><button>पासवर्ड बदला</button><button type="button" class="plain" id="back">मागे</button></div></form></div>`;
-  const who=()=>({userId:$('#uidf').value,email:$('#emf').value,mobile:$('#mob').value});
   $('#back').onclick=showLogin;
-  $('#send').onclick=e=>{ busy(e.target,()=>askOtp('forgotStart',who(),r=>{$('#idVal').textContent=r.userId;$('#otpVal').textContent=r.otp;})); };
+  $('#send').onclick=e=>busy(e.target,async()=>{const r=await api('forgotStart',{key:$('#key').value,mobile:$('#fmob').value}); if(r.otp){ $('#otp').value=r.otp; showOtp(r.otp); } else toast(r.message);});
   $('#f').onsubmit=e=>{e.preventDefault(); busy(e.submitter,async()=>{
-    const r=await api('forgotFinish',{...who(),otp:$('#otp').value,password:$('#pw').value}); toast(r.message); showLogin();
+    const r=await api('forgotFinish',{key:$('#key').value,otp:$('#otp').value,password:$('#pw').value}); toast(r.message); showLogin();
   });};
 }
-function signOut(){ if($('#saveBar')) $('#saveBar').classList.add('hide'); setKsGp(null); token=null; store.set('yd_token',null); S=null; clearInterval(timer); $('#mapBox').classList.add('hide'); showLogin(); }
+function signOut(){ if($('#saveBar')) $('#saveBar').classList.add('hide'); token=null; store.set('yd_token',null); S=null; clearInterval(timer); $('#mapBox').classList.add('hide'); showLogin(); }
 
 /* नाव/ठिकाण तुलनेची "किल्ली": श्री/सौ, मोकळी जागा व चिन्हे सोडून.
    सैल = काना, मात्रा, वेलांटी, उकार, अनुस्वार, जोडाक्षराची खूण दुर्लक्षित; मध्यम = फक्त ऱ्हस्व-दीर्घ फरक दुर्लक्षित */
@@ -1048,25 +1012,24 @@ function sameName_(a, b) {
 
 /* ---------- आराखडा ---------- */
 document.addEventListener('focusout',e=>{ const t=e.target; if(t&&(t.id==='bname'||t.id==='eName')&&t.value) t.value=nameEn_(t.value); });
-const draftKey = () => `yd_draft_${S.master.gp.id}${S.master.ks?'_ks_'+S.user.id:''}_${S.master.fy}`;
+const draftKey = () => `yd_draft_${S.master.gp.id}_${S.master.fy}`;
 const copy = o => JSON.parse(JSON.stringify(o));
 function fromServer(d){
   const p=d.plan, g=d.master.gp;
   const fix=l=>l.forEach(it=>{const w=d.master.works.find(x=>x.id===it.workId); if(w&&!w.units.includes(it.unit)) it.unit=w.units[0];});
   const A=p?copy(p.a):[], B=p?copy(p.b):[]; fix(A); fix(B);
   return { base:p?p.version:0, a:A, b:B,
-    sign:d.master.ks?{ks:(p&&p.sign.ks)||d.user.name,tao:(p&&p.sign.tao)||''}:p?p.sign:{grs:g.grs,officer:g.officer,sarpanch:g.sarpanch,mobile:g.mobile} };
+    sign:p?p.sign:{grs:g.grs,officer:g.officer,sarpanch:g.sarpanch,mobile:g.mobile} };
 }
 async function loadData(){
   const d=await api('data');
   showDeveloper(d.master.developer);
-  if(d.master.ks) setKsGp(d.master.gp.id);
-  S={user:d.user,dl:d.dl,master:d.master,plan:d.plan,others:d.others||null,villages:d.villages||[],history:d.history||[],...fromServer(d),dirty:false};
+  S={user:d.user,dl:d.dl,master:d.master,plan:d.plan,history:d.history||[],...fromServer(d),dirty:false};
   const dr=store.get(draftKey());
   if(dr&&dr.base===S.base){Object.assign(S,dr,{dirty:true});S.a.forEach(x=>{const w=splitPlace(x.place,x.name),n=nameEn_(w.name);x.name=n;x.spot='';x.place=n;});toast('आधीचा जतन न केलेला मसुदा उघडला आहे.');}
   else if(dr){store.set(draftKey(),null);toast('आराखडा सर्व्हरवर बदलला असल्याने जुना मसुदा काढला.',true);}
   section='a'; editing=-1; showPlan();
-  clearInterval(timer); timer=setInterval(refresh,180000);
+  clearInterval(timer); timer=setInterval(refresh,60000);
 }
 function changed(){
   S.dirty=true; store.set(draftKey(),{base:S.base,a:S.a,b:S.b,sign:S.sign});
@@ -1080,7 +1043,7 @@ async function refresh(){
   try{
     const d=await api('data'); if(!S)return;
     if(d.master.fy!==S.master.fy||d.master.gp.id!==S.master.gp.id){await loadData();return;}
-    S.dl=d.dl; S.master=d.master; S.plan=d.plan; S.others=d.others||null; S.history=d.history||[]; showDeveloper(d.master.developer);
+    S.dl=d.dl; S.master=d.master; S.plan=d.plan; S.history=d.history||[]; showDeveloper(d.master.developer);
     if(!S.dirty&&(d.plan?d.plan.version:0)!==S.base){Object.assign(S,fromServer(d));fillSign();}
     Object.values(combos).forEach(c=>c.refresh());
     calc(); drawStatus(); drawTable();
@@ -1105,18 +1068,11 @@ function amounts(workId, qty, unit){
 const formName = () => section==='a'?'अ':'ब';
 const sectionWorks = () => S.master.works.filter(w=>w.form==='दोन्ही'||w.form===formName());
 
-/* कृषी सहाय्यक: नाव स्वतः टाइप करायचे (combo सारखाच वापर) */
-function textBox(host,label){
-  host.innerHTML=`<label for="ksName">${label}</label><input id="ksName" maxlength="80" autocomplete="off">`;
-  const i=host.querySelector('input');
-  return {get value(){return i.value.trim();}, set(v){i.value=v||'';}, refresh(){}};
-}
 function showPlan(){
   const g=S.master.gp;
   app.innerHTML=`
   <div class="card"><b>${esc(S.user.name)}</b> | ग्राम पंचायत: <b>${esc(g.name)}</b> | ता. ${esc(g.taluka)} | जि. ${esc(g.district)} | वर्ष: <b>${esc(S.master.fy)}</b>
     <button class="plain" id="out" style="float:right">लॉगआउट</button></div>
-  ${S.master.ks?`<div class="card"><label for="ksVill"><b>गाव निवडा (प्रत्येक गावाचा वेगळा आराखडा)</b></label><select id="ksVill">${S.villages.map(v=>`<option value="${esc(v.id)}" ${v.id===g.id?'selected':''}>${esc(v.name)}</option>`).join('')}</select></div>`:''}
   <div id="sumBox"></div>
   <div id="status"></div>
   <div class="row tabs" style="margin:0 0 10px"><button data-s="a">प्रपत्र - अ (वैयक्तीक कामे)</button><button data-s="b">प्रपत्र - ब (सामुहिक कामे)</button></div>
@@ -1140,15 +1096,14 @@ function showPlan(){
    <div class="row"><button id="add"></button></div>
    </form></div>
   <div class="card"><div class="title" id="title"></div><div class="scroll" id="table"></div></div>
-  <div class="card hide" id="othersCard"><h2>या गावातील इतर युजरने भरलेली कामे (फक्त पाहण्यासाठी)</h2><p class="muted">ही कामे बदलता येत नाहीत आणि तुमच्या Excel / PDF मध्ये येत नाहीत.</p><div class="scroll" id="others"></div></div>
   <div class="card"><h2>स्वाक्षरीसाठी नावे (ऐच्छिक)</h2><div class="grid">
-    ${S.master.ks?field('ks','कृषी सहाय्यक - नाव')+field('tao','तालुका कृषी अधिकारी - नाव'):field('grs','ग्रामरोजगार सहाय्यक - नाव')+field('mobile','मो नंबर')+field('officer','ग्रामपंचायत अधिकारी - नाव')+field('sarpanch','सरपंच - नाव')}</div></div>
+    ${field('grs','ग्रामरोजगार सहाय्यक - नाव')}${field('mobile','मो नंबर')}${field('officer','ग्रामपंचायत अधिकारी - नाव')}${field('sarpanch','सरपंच - नाव')}</div></div>
   <div class="card row" style="justify-content:center">
     <button id="save"></button><button id="dnx" class="plain">⬇ Excel</button><button id="dnp" class="plain">⬇ PDF</button><button id="dux" class="plain">⬇ अपलोड फॉरमॅट Excel</button><button id="dup" class="plain">⬇ अपलोड फॉरमॅट PDF</button><button id="discard" class="plain">बदल रद्द करा</button></div>`;
 
   const m=()=>S.master;
   combos={
-    ta:m().ks?textBox($('#cTa'),'कृषी सहाय्यक नाव'):combo($('#cTa'),'तांत्रीक अधिकारी नाव',()=>opts(m().tas),null,()=>!!m().taLocked),
+    ta:combo($('#cTa'),'तांत्रीक अधिकारी नाव',()=>opts(m().tas),null,()=>!!m().taLocked),
     gp:combo($('#cGp'),'ग्राम पंचायत नाव',()=>opts([m().gp.name])),
     type:combo($('#cType'),'कामाचा प्रकार',()=>opts(m().types.filter(t=>sectionWorks().some(w=>w.type===t))),()=>{combos.work.set('');combos.unit.set('');calc();}),
     work:combo($('#cWork'),'प्रस्तावित कामांचे नाव',()=>sectionWorks().filter(w=>(!combos.type.value||w.type===combos.type.value)&&m().types.includes(w.type)).map(w=>({value:w.id,label:w.name})),id=>{
@@ -1161,20 +1116,17 @@ function showPlan(){
   $('#qty').oninput=()=>{calc();capQty();};
   bindLocation();
   $('#item').onsubmit=e=>{e.preventDefault();addItem();};
-  ['grs','mobile','officer','sarpanch','ks','tao'].forEach(k=>{if($('#'+k))$('#'+k).oninput=e=>{S.sign[k]=e.target.value;changed();};});
-  if($('#ksVill')) $('#ksVill').onchange=e=>{ const prev=ksGp; setKsGp(e.target.value); clearInterval(timer); app.innerHTML='<div class="card narrow">लोड होत आहे...</div>';
-    loadData().catch(err=>{ toast(err.message,true); if(token){ setKsGp(prev); loadData().catch(x=>{toast(x.message,true);showLogin();}); } }); };
-  {const th=(S.master&&S.master.thirav)||{no:'',dt:''}; $('#thNo').value=th.no||''; $('#thDt').value=th.dt||''; let tm; const sv=()=>{clearTimeout(tm);$('#thSt').textContent='जतन होत आहे...';const v={no:$('#thNo').value.trim(),dt:$('#thDt').value,...(ksGp?{ksGp}:{})};tm=setTimeout(async()=>{try{const r=await api('setThirav',v); S.master.thirav={no:r.no,dt:r.dt};$('#thSt').textContent='✓ ठराव जतन झाला; सर्व ठिकाणी लागू.';}catch(e){$('#thSt').textContent='जतन झाले नाही: '+(e.message||e);}},600);}; $('#thNo').oninput=sv; $('#thDt').onchange=sv; $('#thDt').oninput=sv;}
+  ['grs','mobile','officer','sarpanch'].forEach(k=>$('#'+k).oninput=e=>{S.sign[k]=e.target.value;changed();});
+  {const th=(S.master&&S.master.thirav)||{no:'',dt:''}; $('#thNo').value=th.no||''; $('#thDt').value=th.dt||''; let tm; const sv=()=>{clearTimeout(tm);$('#thSt').textContent='जतन होत आहे...';tm=setTimeout(async()=>{try{const r=await api('setThirav',{no:$('#thNo').value.trim(),dt:$('#thDt').value}); S.master.thirav={no:r.no,dt:r.dt};$('#thSt').textContent='✓ ठराव जतन झाला; सर्व ठिकाणी लागू.';}catch(e){$('#thSt').textContent='जतन झाले नाही: '+(e.message||e);}},600);}; $('#thNo').oninput=sv; $('#thDt').onchange=sv; $('#thDt').oninput=sv;}
   $('#save').onclick=e=>busy(e.target,save);
   $('#dnx').onclick=e=>busy(e.target,()=>downloadNew('excel'));
   $('#dnp').onclick=e=>busy(e.target,()=>downloadNew('pdf'));
   $('#dux').onclick=e=>busy(e.target,()=>downloadNew('upExcel'));
   $('#dup').onclick=e=>busy(e.target,()=>downloadNew('upPdf'));
-  dlApply('u',S.dl,{x:['dnx'],p:['dnp'],u:['dux'],v:['dup']});
   $('#discard').onclick=()=>{ if(!confirm('जतन न केलेले सर्व बदल रद्द करायचे?'))return; store.set(draftKey(),null); busy($('#discard'),loadData); };
   fillSign(); resetItem(); drawStatus(); drawTable();
 }
-function fillSign(){ ['grs','mobile','officer','sarpanch','ks','tao'].forEach(k=>{if($('#'+k))$('#'+k).value=S.sign[k]||'';}); }
+function fillSign(){ ['grs','mobile','officer','sarpanch'].forEach(k=>{if($('#'+k))$('#'+k).value=S.sign[k]||'';}); }
 
 function drawStatus(){
   if(!$('#status'))return;
@@ -1191,6 +1143,7 @@ function drawStatus(){
   $('#save').textContent=p?'✔ बदल जतन करा':'✔ आराखडा तयार व जतन करा';
   $('#save').disabled=!m.editOpen;
   $('#dnx').disabled=$('#dnp').disabled=!p||S.dirty;
+  dlApply('u',S.dl,{x:['dnx'],p:['dnp'],u:['dux'],v:['dup']});
 }
 function calc(){
   if(!$('#cost'))return;
@@ -1226,7 +1179,6 @@ function resetItem(){
   Object.values(combos).forEach(c=>c.set(''));
   combos.gp.set(S.master.gp.name);
   if(S.master.taLocked) combos.ta.set(S.master.tas[0]);
-  if(S.master.ks) combos.ta.set(S.sign.ks||S.user.name);
   if(S.master.agencies.length===1) combos.agency.set(S.master.agencies[0]);
   $('#formTitle').textContent=section==='a'?'प्रस्तावित नविन वैयक्तीक कामे (प्रपत्र - अ)':'प्रस्तावित नविन सामुहिक कामे (प्रपत्र - ब)';
   $('#nameBox').classList.toggle('hide',section!=='a'); $('#placeBox').classList.toggle('hide',section==='a');
@@ -1294,7 +1246,7 @@ function bindLocation(){
 
 function loadTag(tag,attrs){return new Promise((ok,no)=>{const el=Object.assign(document.createElement(tag),attrs);el.onload=ok;el.onerror=()=>{el.remove();no(new Error('नकाशा लोड झाला नाही.'));};document.head.appendChild(el);});}
 let picked=null, gmap=null, gmarker=null, lmap=null, lmarker=null, gFailed=false, mapMode='view', mapAcc=null;
-window.gm_authFailure=()=>{gFailed=true;gmap=null;toast('Google Map key चालत नाही. नकाशा बंद करून पुन्हा उघडा; पर्यायी नकाशा दिसेल.',true);};
+window.gm_authFailure=()=>{gFailed=true;};   /* open मधील प्रतीक्षा संपताच आपोआप पर्यायी नकाशा उघडतो */
 function mapText(){
   if(!picked) return 'नकाशावर कामाच्या ठिकाणी क्लिक करा.';
   const t=`Lat: ${picked.lat.toFixed(6)}  Long: ${picked.lng.toFixed(6)}`;
@@ -1333,9 +1285,10 @@ async function openMap(mode,start){
   const has=mode==='cur'||!!start, drag=mode==='pick', onClick=ll=>{if(mapMode==='pick')mark(ll.lat,ll.lng);};
   try{
     const key=S&&S.master&&S.master.mapsKey;
-    if(key&&!gFailed){
+    let useG=!!key&&!gFailed;
+    if(useG){ try{
       if(!window.google?.maps){
-        await new Promise((ok,no)=>{window.gmReady=ok;loadTag('script',{src:`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&callback=gmReady&loading=async`}).catch(no);});
+        await new Promise((ok,no)=>{window.gmReady=ok;setTimeout(()=>no(new Error('gm')),10000);loadTag('script',{src:`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(key)}&callback=gmReady&loading=async`}).catch(no);});
       }
       if(!gmap){
         $('#map').innerHTML=''; lmap=null;
@@ -1343,9 +1296,12 @@ async function openMap(mode,start){
         gmarker=new google.maps.Marker({map:gmap,visible:false});
         gmap.addListener('click',e=>onClick({lat:e.latLng.lat(),lng:e.latLng.lng()}));
         gmarker.addListener('dragend',e=>onClick({lat:e.latLng.lat(),lng:e.latLng.lng()}));
+        /* Google चे टाईल ७ सेकंदात आले नाहीत (key/बिलिंग/कोटा/नेटवर्क अडचण) तर आपोआप मोफत नकाशावर जा */
+        await new Promise((ok,no)=>{const t=setTimeout(()=>no(new Error('tiles')),7000);google.maps.event.addListenerOnce(gmap,'tilesloaded',()=>{clearTimeout(t);ok();});});
       } else {gmap.setCenter({lat,lng});gmap.setZoom(zoom);}
       gmarker.setDraggable(drag);
-    } else {
+    }catch(e){ gFailed=true; gmap=null; gmarker=null; useG=false; } }
+    if(!useG){
       if(!window.L){
         await loadTag('link',{rel:'stylesheet',href:'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'});
         await loadTag('script',{src:'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'});
@@ -1442,7 +1398,7 @@ function addItem(){
   const lat=$('#lat').value.trim(), lng=$('#lng').value.trim(), qty=$('#qty').value;
   const isA=section==='a', name=isA?nameEn_($('#bname').value.trim()):'', spot=isA?'':$('#place').value.trim();
   const place=isA?name:spot;
-  const err = !combos.gp.value?'ग्राम पंचायत निवडा.' : !combos.ta.value?(S.master.ks?'कृषी सहाय्यक नाव भरा.':'तांत्रीक अधिकारी निवडा.') : !r?'प्रस्तावित काम निवडा.' :
+  const err = !combos.gp.value?'ग्राम पंचायत निवडा.' : !combos.ta.value?'तांत्रीक अधिकारी निवडा.' : !r?'प्रस्तावित काम निवडा.' :
     !isA&&!spot?'स्थळ / ठिकाण भरा.' : !isA&&!isMarathiPlace(spot)?'स्थळ / ठिकाण मराठीत भरा (मराठी कीबोर्ड वापरा).' :
     modelOpts().length>1&&!$('#modelSel').value?'"प्रकार निवडा" मधून या कामाचा प्रकार निवडा.' :
     !combos.agency.value?'कार्यान्वयीन यंत्रणा निवडा.' : !r.w.units.includes(combos.unit.value)?'एकक निवडा.' : !(qty>0)?'संख्या / हे.आर भरा.' : r.w.maxQty&&qty>r.w.maxQty?'या कामासाठी जास्तीत जास्त '+r.w.maxQty+' संख्या भरता येते (कामाच्या नावातच मोजमाप दिलेले आहे).' :
@@ -1456,7 +1412,7 @@ function addItem(){
   const code=isA?'अ':'ब', mode=S.master.nameMatch;
   const j=findDuplicate(S[section].map((x,i)=>i===editing?null:x),code,it,mode);
   if(j>=0) return toast(duplicateText(code,it,'ओळ '+(j+1),S[section][j]),true);
-  const past=S.history.filter(h=>h.section===code), k=findDuplicate(past,code,it,mode);
+  const past=S.history.filter(h=>h.section===code), k=S.master.allYears?findDuplicate(past,code,it,mode):-1;
   if(k>=0) return toast(duplicateText(code,it,'वर्ष '+past[k].fy,past[k]),true);
   const was=editing;
   if(was>=0) S[section][was]=it; else S[section].push(it);
@@ -1490,19 +1446,12 @@ function drawSummary(){
    ${box('कुशल : अकुशल गुणोत्तर',pc(sk)+' : '+pc(unsk),'c2')}${box('एकूण मनुष्य दिवस',(Math.round(md*100)/100).toLocaleString('en-IN'),'c3')}
    ${types.map(k=>box(k+' कामे',(T[k]?T[k].n:0)+' | '+f(T[k]?T[k].c:0))).join('')}</div></div>`;
 }
-function drawOthers(){
-  if(!$('#othersCard')) return;
-  const list=S.others?S.others[section]:[];
-  $('#othersCard').classList.toggle('hide',!list.length);
-  const heads=['अ.क्र.','तांत्रीक अधिकारी','कामाचे नाव',section==='a'?'लाभार्थी नाव':'स्थळ / ठिकाण','संख्या / हे.आर','यंत्रणा','अंदाजीत किमंत','मनुष्य दिवस'];
-  $('#others').innerHTML=`<table><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${list.map((it,i)=>`<tr>${[i+1,it.ta,it.work,it.place,`${it.qty} ${it.unit||''}`,it.agency,it.cost,it.mandays].map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-}
 function drawTable(){
-  drawSummary(); drawOthers();
+  drawSummary();
   if(!$('#table'))return;
   const g=S.master.gp, isA=section==='a';
   $('#title').innerHTML=`विकसित भारत - रोजगार व आजीविका हमी मिशन (ग्रामिण)<br>विकसित ग्राम पंचायत प्लॅनिंग (VGPP) तालुका :${esc(g.taluka)} जिल्हा- ${esc(g.district)}<br>${isA?'प्रस्तावित नविन वैयक्तीक कामे (प्रपत्र - अ)':'प्रस्तावित नविन सामुहिक कामे (प्रपत्र - ब)'}`;
-  const heads=['अ.क्र.',S.master.ks?'कृषी सहाय्यक नाव':'तांत्रीक अधिकारी नाव','ग्राम पंचायत नाव','कामाचा प्रकार','प्रस्तावित कामांचे नाव',isA?'लाभार्थी नाव':'स्थळ / ठिकाण','Lat.','Long.','संख्या / हे.आर','कार्यान्वयीन यंत्रणा','अंदाजीत किमंत','मनुष्य दिवस','कृती'];
+  const heads=['अ.क्र.','तांत्रीक अधिकारी नाव','ग्राम पंचायत नाव','कामाचा प्रकार','प्रस्तावित कामांचे नाव',isA?'लाभार्थी नाव':'स्थळ / ठिकाण','Lat.','Long.','संख्या / हे.आर','कार्यान्वयीन यंत्रणा','अंदाजीत किमंत','मनुष्य दिवस','कृती'];
   let cost=0,days=0;
   const body=S[section].map((it,i)=>{
     /* चालू दराने आकडे दाखवा */
@@ -1573,7 +1522,7 @@ async function bulkGps(o){
     for(let i=0;i<gps.length&&!stop;i++){
       const g=gps[i]; $('#bkT').textContent=`${i+1} / ${gps.length} : ${g.gp}`; $('#bkB').style.width=Math.round(i/gps.length*100)+'%';
       let f=null,err='';
-      for(let t=0;t<2&&!f;t++){ try{ const r=await api('adminNewFmt',{pin:o.pin,gpId:g.gpId,fy:L.fy,kind:o.kind}); if(r.kind!==o.kind) throw new Error('Apps Script चा कोड जुना आहे (Upload.gs/NewFmt.gs/Code.gs बदलून New version करा).'); f=r.excel||r.pdf; }catch(e){ err=e.message||String(e); if(/जुना आहे/.test(err)) throw e; } }
+      for(let t=0;t<2&&!f;t++){ try{ const r=await api('adminNewFmt',{pin:o.pin,gpId:g.gpId,fy:L.fy,kind:o.kind}); if(r.kind!==o.kind) throw new Error('Apps Script चा कोड जुना आहे (Upload.gs/NewFmt.gs/Code.gs बदलून New version करा).'); f=r.excel||r.pdf; }catch(e){ err=e.message||String(e); if(/जुना आहे/.test(err)) throw e; if(e.code==='DL') throw e; } }
       if(!f){ bad.push(g.gp+' : '+err); continue; }
       let nm=f.name.replace(/[\\\/:*?"<>|]/g,'-'); if(used[nm]){ nm=(++used[nm])+'_'+nm; } else used[nm]=1;
       one=f; files.push({name:nm,bytes:Uint8Array.from(atob(f.data),c=>c.charCodeAt(0))});
