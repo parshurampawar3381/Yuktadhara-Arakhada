@@ -213,7 +213,7 @@ tbody tr:nth-child(even) td{background:#f4f8fc}
 
 <script>
 /* ====== इथे Apps Script Web App ची URL टाका ====== */
-const APP_VERSION = 54;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
+const APP_VERSION = 55;   /* प्रत्येक नवीन प्रकाशनात वाढवा (Code.gs मधील MIN_CLIENT व sw.js चा CACHE सोबत) */
 /* ---------- स्वयं-तपासणी: जुनी फाईल/कॅशे असल्यास आपोआप ताजे करतो ---------- */
 function hardReload(){
   try{ const t=+sessionStorage.getItem('yd_hr')||0; if(Date.now()-t<90000) return showFix(); sessionStorage.setItem('yd_hr',String(Date.now())); }catch(e){}
@@ -650,12 +650,16 @@ async function drawDev(){
    <label for="rcK">प्रकार</label><select id="rcK"><option value="reg">नवीन नोंदणी (युजरचा ईमेल)</option><option value="fp">पासवर्ड रिकव्हरी (User ID किंवा ईमेल)</option></select>
    <label for="rcE">ईमेल / User ID</label><input id="rcE" autocomplete="off" inputmode="email">
    <div class="row" style="margin-top:10px"><button id="rcGo" class="plain">कोड तयार करा</button></div><div id="rcOut" style="margin-top:10px"></div></div>
+   <div class="card narrow"><h2>🧹 डेटा जागा (Sheet मर्यादा)</h2><p class="muted">Google Sheet मध्ये एकूण २ कोटी सेलपर्यंतच जागा असते. "जतन झाले नाही ... 20000000 cells" असा त्रुटी संदेश आल्यास खालील बटण दाबा. फक्त रिकामे रकाने/ओळी व जुनी Log (शेवटच्या ५००० ओळी ठेवून) काढली जाते; आराखड्याचा डेटा हटत नाही.</p><div class="row"><button id="spL" class="plain">आकार पाहा</button><button id="spC">जागा मोकळी करा</button></div><div id="spOut" style="margin-top:10px"></div></div>
    <div class="card narrow"><h2>📧 ईमेल चाचणी (OTP मेल येत नसल्यास)</h2><p class="muted">खाली तुमचा स्वतःचा ईमेल लिहून चाचणी मेल पाठवा. उरलेला दैनिक कोटा, पाठवणारे खाते आणि त्रुटी दिसेल.</p><label for="mtE">ईमेल</label><input id="mtE" type="email" autocomplete="off"><div class="row" style="margin-top:10px"><button id="mtGo" class="plain">चाचणी मेल पाठवा</button></div><div id="mtOut" style="margin-top:10px"></div></div>
   <div class="card narrow"><h2>काम सर्व ठिकाणांहून कायमचे काढा</h2>
    <p>निवडलेले काम सर्व GP/वर्षांच्या सर्व आराखड्यांतून (डेटासह) आणि Works शीटमधून काढले जाईल. नंतर सर्व ठिकाणी बेरीज, संख्या व अ.क्र. आपोआप जुळतात. काढलेल्या नोंदींची प्रत Sheet मधील <b>DeletedWorks</b> शीटमध्ये राहते.</p>
    <label for="dvW">काम निवडा</label><select id="dvW"><option value="">-- निवडा --</option>${ws.map(w=>`<option value="${esc(w.id)}">${esc(w.name)} [${esc(w.id)}] - ${w.count} नोंदी</option>`).join('')}</select>
    <div class="row" style="margin-top:10px"><button id="dvPrev" class="plain">आधी तपासा (किती नोंदी जातील)</button></div>
    <div id="dvOut" style="margin-top:10px"></div></div>`);
+  const spShow=r=>{ $('#spOut').innerHTML=`<div>एकूण: <b>${r.total.toLocaleString('en-IN')}</b> / ${r.limit.toLocaleString('en-IN')} सेल (${Math.round(r.total*100/r.limit)}%)${r.before!==undefined?`<br>आधी: ${r.before.toLocaleString('en-IN')}`:''}${r.notes&&r.notes.length?`<br>टीप: ${esc(r.notes.join('; '))}`:''}</div><table style="width:100%;margin-top:6px;font-size:13px"><tr><th align="left">शीट</th><th align="right">ओळी×रकाने</th><th align="right">सेल</th></tr>${r.sheets.slice(0,12).map(x=>`<tr><td>${esc(x.name)}</td><td align="right">${x.rows}×${x.cols}</td><td align="right">${x.cells.toLocaleString('en-IN')}</td></tr>`).join('')}</table>`; };
+  $('#spL').onclick=e=>busy(e.target,async()=>{ spShow(await api('adminSpace',{pin:a.pin,op:'list'})); });
+  $('#spC').onclick=e=>busy(e.target,async()=>{ if(!confirm('रिकामे रकाने/ओळी व जुनी Log काढायची का? आराखड्याचा डेटा हटणार नाही.')) return; spShow(await api('adminSpace',{pin:a.pin,op:'clean'})); toast('जागा मोकळी केली.'); });
   $('#mtGo').onclick=e=>busy(e.target,async()=>{
     const r=await api('adminMailTest',{pin:a.pin,email:$('#mtE').value});
     $('#mtOut').innerHTML=`<div style="padding:10px;border-radius:8px;background:${r.ok?'#e8f5e9':'#fdecea'}">${r.ok?'✅ मेल पाठवला (इनबॉक्स व Spam तपासा).':'❌ मेल पाठवता आला नाही.'}<br>उरलेला दैनिक कोटा: <b>${r.quota}</b><br>पाठवणारे खाते: <b>${esc(r.from||'अज्ञात')}</b>${r.error?`<br>त्रुटी: ${esc(r.error)}`:''}</div>`;
